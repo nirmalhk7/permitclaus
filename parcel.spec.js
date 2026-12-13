@@ -1,6 +1,20 @@
 const { test, expect } = require('@playwright/test')
 
 test.use({ channel: 'chrome' })
+test('the browser can load the Permit Claus favicon', async ({page}) => {
+  await page.goto('http://localhost:3200')
+  const icon = page.locator('link[rel~="icon"]').first()
+  await expect(icon).toBeAttached()
+  const size = await icon.evaluate(async link => {
+    const image = new Image()
+    image.src = link.href
+    await image.decode()
+    return [image.naturalWidth,image.naturalHeight]
+  })
+  expect(size[0]).toBeGreaterThanOrEqual(16)
+  expect(size[0]).toBe(size[1])
+})
+
 test('search resolves a full SF address and shows the lot over imagery and streets', async ({ page }) => {
   await page.goto('http://localhost:3200')
   await expect(page).toHaveTitle(/Permit Claus/)
@@ -144,3 +158,171 @@ test('a link restores the selected duplicate address and rejects outside address
   await expect(page.getByRole('status')).toContainText(/San Francisco/)
   await expect(page.getByLabel('3D neighborhood')).toHaveCount(0)
 })
+
+test('nearby places stay beside the map in every view and stack on small screens', async ({page}) => {
+  await page.goto('http://localhost:3200/?address=400+Van+Ness+Ave&view=aerial')
+  const panel = page.getByRole('complementary', {name:'Nearby'})
+  await expect(panel).toBeVisible()
+  await expect(panel).toContainText(/straight-line/i)
+  const map = page.getByRole('region', {name:'Parcel map'})
+  const bounds = await map.boundingBox()
+  expect((await panel.boundingBox()).x).toBeGreaterThanOrEqual(bounds.x + bounds.width)
+  for (const category of ['Hospital','Mall','Bus stop']) {
+    await expect(panel.getByText(category, {exact:true})).toBeVisible()
+  }
+  await expect(panel.getByText(/^\d+(\.\d+)? (ft|mi)$/)).toHaveCount(3)
+  const initial = await panel.innerText()
+  for (const name of ['Streets','3D','Aerial']) {
+    await page.getByRole('button',{name}).click()
+    expect(await panel.innerText()).toBe(initial)
+  }
+  await page.setViewportSize({width:320,height:750})
+  const mobile = await map.boundingBox()
+  expect((await panel.boundingBox()).y).toBeGreaterThanOrEqual(mobile.y + mobile.height)
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(320)
+})
+
+test('nearby ranking uses geographic distance and formats feet and miles', async () => {
+  const { nearest } = await import('./app/nearest.mjs')
+  const origin = {latitude:'37.78', longitude:'-122.42'}
+  const places = [
+    {name:'North', lat:37.781, lon:-122.42},
+    {name:'East', lat:37.78, lon:-122.4189}
+  ]
+  expect(nearest(origin,places)).toMatchObject({name:'East',distance:'317 ft'})
+  expect(nearest(origin,[{name:'South',lat:37.76,lon:-122.42}])).toMatchObject({distance:'1.38 mi'})
+  expect(nearest(origin,[])).toBeNull()
+})
+
+test('nearby results follow the selected address including an address without a lot', async ({page}) => {
+  await page.goto('http://localhost:3200')
+  const field = page.getByRole('combobox')
+  const panel = page.getByRole('complementary',{name:'Nearby'})
+  for (const [address,expected] of [
+    ['400 Van Ness Ave', ['CPMC Van Ness Campus','0.49 mi','East Mall','0.66 mi','Van Ness Avenue & McAllister Street','275 ft']],
+    ['41 Tacoma St', ["Saint Mary's Medical Center",'1.25 mi','City Center','1.56 mi','Clement Street & 14th Avenue','450 ft']]
+  ]) {
+    await field.fill(address)
+    await field.press('Enter')
+    for (const text of expected) await expect(panel.getByText(text,{exact:true})).toBeVisible()
+  }
+})
+
+test('parcel card shows sourced zoning and approximate bounds above Nearby', async ({page}) => {
+  await page.goto('http://localhost:3200/?address=400+Van+Ness+Ave&view=streets')
+  const details = page.getByRole('complementary',{name:'Parcel details'})
+  const nearby = page.getByRole('complementary',{name:'Nearby'})
+  await expect(details).toContainText(/P · PUBLIC/i,{timeout:15000})
+  // Independently projected the city's 0787001 polygon into UTM 10N.
+  await expect(details).toContainText('365 × 540 ft')
+  await expect(details).toContainText(/approximate/i)
+  await expect(details).not.toContainText(/unresolved measurements|confirm frontage/i)
+  await expect(details.getByRole('link',{name:/DataSF/})).toHaveAttribute('href',/acdm-wktn/)
+  for (const width of [1280,320]) {
+    await page.setViewportSize({width,height:800})
+    const bounds = await details.boundingBox()
+    expect((await nearby.boundingBox()).y).toBeGreaterThan(bounds.y + bounds.height)
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width)
+  }
+  await page.getByRole('combobox').fill('41 Tacoma St')
+  await page.keyboard.press('Enter')
+  await expect(details).toContainText(/no parcel ID/i)
+  await expect(details).not.toContainText(/PUBLIC|540 ft/i)
+  await expect(nearby).toContainText('Clement Street')
+})
+
+test('parcel lookup failure keeps the location and leaves dimensions unresolved', async ({page}) => {
+  await page.route('**/api/lot?*', route => route.fulfill({status:503,json:null}))
+  await page.goto('http://localhost:3200/?address=400+Van+Ness+Ave')
+  const card = page.getByRole('complementary',{name:'Parcel details'})
+  await expect(card).toContainText(/unavailable/i)
+  await expect(card).not.toContainText(/unresolved measurements|confirm frontage/i)
+  await expect(card.getByRole('button',{name:'Explain zoning'})).toHaveCount(0)
+  await expect(card).not.toContainText(/\d+ ft/)
+  await expect(page.getByText(/Address point only/)).toBeVisible()
+})
+
+test('zoning help explains P on demand and Nearby fits compactly at 583px', async ({page}) => {
+  await page.setViewportSize({width:583,height:854})
+  await page.goto('http://localhost:3200/?address=400+Van+Ness+Ave&view=streets')
+  const nearby = page.getByRole('complementary',{name:'Nearby'})
+  await expect(nearby).toBeVisible()
+  await page.evaluate(()=>document.fonts.ready)
+  expect.soft((await nearby.boundingBox()).height).toBeLessThan(245)
+  const info = page.getByRole('button',{name:'Explain zoning'})
+  await expect(info).toHaveAttribute('aria-expanded','false',{timeout:15000})
+  await info.click()
+  await expect(page.getByText(/government-owned land/i)).toBeVisible()
+  await expect(page.getByRole('link',{name:/Planning Code § 211/})).toHaveAttribute('href',/amlegal.com/)
+  await info.press('Escape')
+  await expect(info).toHaveAttribute('aria-expanded','false')
+  await info.press('Enter')
+  await expect(info).toHaveAttribute('aria-expanded','true')
+  await info.click()
+  await expect(page.getByText(/government-owned land/i)).toBeHidden()
+})
+
+test('Nearby links open the three measured pins in Google Maps', async ({page}) => {
+  await page.goto('http://localhost:3200/?address=400+Van+Ness+Ave&view=streets')
+  const card = page.getByRole('complementary',{name:'Nearby'})
+  for (const [name,coords] of [
+    ['CPMC Van Ness Campus','37.7860517,-122.4223676'],
+    ['East Mall','37.7852807,-122.4289491'],
+    ['Van Ness Avenue & McAllister Street','37.7798512,-122.42018']
+  ]) {
+    await expect.soft(card.getByRole('link',{name})).toHaveAttribute('href',
+      'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(coords),{timeout:2000})
+  }
+  await expect(card.getByRole('link',{name:/OpenStreetMap/})).toHaveAttribute('href','https://www.openstreetmap.org/copyright')
+})
+
+test('zoning tooltip floats on hover and keyboard focus without moving Nearby', async ({page}) => {
+  await page.setViewportSize({width:320,height:800})
+  await page.goto('http://localhost:3200/?address=400+Van+Ness+Ave&view=streets')
+  const info = page.getByRole('button',{name:'Explain zoning'})
+  const tip = page.getByRole('tooltip')
+  await info.scrollIntoViewIfNeeded()
+  await page.evaluate(()=>document.fonts.ready)
+  const nearby = page.getByRole('heading',{name:'Nearby'})
+  const top = () => nearby.evaluate(el=>el.getBoundingClientRect().top + scrollY)
+  const before = await top()
+  await info.hover()
+  await expect(tip).toBeVisible()
+  await expect(info).toHaveAccessibleDescription(/government-owned land/)
+  expect(await top()).toBe(before)
+  const box = await tip.boundingBox()
+  expect(box.x).toBeGreaterThanOrEqual(0)
+  expect(box.x + box.width).toBeLessThanOrEqual(320)
+  await page.mouse.move(0,0)
+  await expect(tip).toBeHidden()
+  await info.focus()
+  await expect(tip).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(tip).toBeHidden()
+  await info.click()
+  await expect(tip).toBeVisible()
+  await nearby.click()
+  await expect(tip).toBeHidden()
+})
+
+for (const failures of [1,2]) {
+  test('425 Brannan recovers after '+failures+' failed parcel requests',async ({page}) => {
+    let attempts = 0
+    await page.route('**/api/lot?*',route => ++attempts <= failures
+      ? route.fulfill({status:503,json:null}) : route.continue())
+    const url = 'http://localhost:3200/?address=425+Brannan+St&id=366575&view=aerial'
+    await page.goto(url)
+    const retry = page.getByRole('button',{name:'Retry parcel lookup'})
+    if (failures === 2) {
+      await expect(retry).toBeVisible()
+      expect(attempts).toBe(2)
+      await retry.click()
+    }
+    await expect(page.getByText(/Approximate lot boundary · 3787033/)).toBeVisible({timeout:12000})
+    await expect(page.getByText(/CMUO · CENTRAL SOMA/)).toBeVisible()
+    await expect(page.getByText('76 × 125 ft')).toBeVisible()
+    await expect(retry).toBeHidden()
+    await expect(page).toHaveURL(url)
+    expect(attempts).toBe(failures+1)
+  })
+}

@@ -70,3 +70,43 @@ footer {font-size:14px;color:var(--muted);margin:12px 0}
   .switch button {padding:9px 11px}
   .legend {font-size:12px;padding:8px 10px}
 }
+.property {display:grid;grid-template-columns:minmax(0,1fr) clamp(308px,27vw,365px);gap:20px}
+.sidebar {display:grid;align-content:start;gap:16px;min-width:0}
+.info-card {padding:19px 21px;background:white;border:1px solid #d6dfda;border-radius:18px;box-shadow:0 3px 12px #123f3407}
+.info-card h2 {font-size:21px}
+.info-card small {display:block;color:var(--muted);font-size:12px;margin:14px 0 0}
+.parcel-details dl {margin:0}
+.retry-lot {color:var(--accent);font:inherit;font-weight:700;text-decoration:underline;text-underline-offset:3px;padding:5px 0}
+.parcel-details dt {margin:14px 0 2px;color:var(--muted);font-size:13px;font-weight:550}
+.parcel-details dd {position:relative;margin:0;font-weight:700;font-size:17px;overflow-wrap:anywhere}
+.zoning-info {display:inline-grid;place-items:center;vertical-align:middle;width:32px;height:32px;margin:-5px 0 -5px 2px;padding:0;color:var(--accent);border-radius:50%}
+.zoning-info svg {width:18px}
+.zoning-info:hover,.zoning-info[aria-expanded=true] {background:#ebf5ee}
+#zoning-help {position:absolute;z-index:2;left:0;bottom:100%;width:min(100%,300px);background:#103f34;color:white;font-size:13px;line-height:1.5;font-weight:500;padding:12px 14px;border-radius:10px;box-shadow:0 5px 18px #103f3430}
+#zoning-help a {display:block;margin-top:5px;color:#dcf6e7}
+.parcel-details p {font-size:13px;color:var(--muted);margin:4px 0 0;line-height:1.45}
+@media(min-width:851px){
+  .map-column {align-self:start;position:sticky;top:16px}
+}
+.nearby {container-type:inline-size;padding:14px 16px}
+.nearby p {color:var(--muted);font-size:13px;margin:2px 0 0}
+.nearby dl {margin:8px 0 0;border-bottom:1px solid #d6dfda}
+.nearby dl>div {position:relative;padding:7px 0 7px 26px;border-top:1px solid #d6dfda}
+.nearby dt {font-size:14px;font-weight:750;padding-right:68px}
+.nearby svg {position:absolute;left:0;top:7px;width:18px;fill:none;stroke:var(--accent);stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+.nearby dl>div:first-child svg {stroke:var(--berry)}
+.nearby dd {margin:1px 0 0;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.nearby strong {position:absolute;top:8px;right:0;font-variant-numeric:tabular-nums;color:var(--accent)}
+.nearby a {color:inherit}
+.nearby dd a {color:var(--accent);text-decoration-color:#90b6aa;text-underline-offset:3px}
+.nearby a:hover {color:var(--accent);text-decoration:underline}
+.nearby small {margin-top:8px}
+@container (min-width:390px){
+  .nearby dl>div {display:grid;grid-template-columns:78px 1fr;padding:9px 68px 9px 26px}
+  .nearby dt {padding:0}
+  .nearby svg,.nearby strong {top:10px}
+}
+@media(max-width:850px){
+  .property {grid-template-columns:minmax(0,1fr);gap:0}
+  .parcel-details {padding:16px}
+}

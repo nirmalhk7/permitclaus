@@ -10,10 +10,10 @@ const layers = {
   Streets: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png', '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors', 19]
 }
 
-export default function ParcelMap({place,mode,onModeChange}) {
+export default function ParcelMap({place,mode,onModeChange,lot}) {
   const target = useRef(null)
   const map = useRef(null)
-  const [boundary,setBoundary] = useState(null)
+  const boundary = lot?.shape
   const [label,setLabel] = useState('Looking up lot…')
   const [error,setError] = useState(false)
 
@@ -22,37 +22,30 @@ export default function ParcelMap({place,mode,onModeChange}) {
     const view = L.map(target.current, {maxZoom:21}).setView(center,18)
     map.current = view
     L.control.scale({metric:false}).addTo(view)
-    const marker = L.circleMarker(center,{color:'white',weight:3,fillColor:'#155af0',fillOpacity:1,radius:8}).addTo(view)
-    const controller = new AbortController()
-    async function outline() {
-      try {
-        if (!place.parcel_number) throw new Error()
-        const response = await fetch('/api/lot?id='+encodeURIComponent(place.parcel_number),{signal:controller.signal})
-        const shape = await response.json()
-        if (!shape?.coordinates?.length) throw new Error()
-        if (controller.signal.aborted) return
-        const lot = L.geoJSON(shape,{style:{color:'#0658eb',weight:4,fillOpacity:0.16}})
-        const bounds = lot.getBounds()
-        if (!bounds.isValid()) throw new Error()
-        marker.remove()
-        setBoundary(shape)
-        L.geoJSON(shape,{style:{color:'white',weight:7,fill:false}}).addTo(view)
-        lot.addTo(view)
-        view.fitBounds(bounds,{padding:[60,85],maxZoom:20,animate:false})
-        setLabel('Approximate lot boundary · '+place.parcel_number)
-      } catch {
-        if (!controller.signal.aborted) setLabel('Address point only · Lot boundary unavailable')
-      }
-    }
-    outline()
     const resize = new ResizeObserver(()=>view.invalidateSize())
     resize.observe(target.current)
     return () => {
-      controller.abort()
       resize.disconnect()
       view.remove()
     }
   }, [place])
+
+  useEffect(() => {
+    const view = map.current
+    const overlay = L.layerGroup().addTo(view)
+    const polygon = boundary?.coordinates?.length && L.geoJSON(boundary,{style:{color:'#0658eb',weight:4,fillOpacity:0.16}})
+    if (polygon && polygon.getBounds().isValid()) {
+      L.geoJSON(boundary,{style:{color:'white',weight:7,fill:false}}).addTo(overlay)
+      polygon.addTo(overlay)
+      view.fitBounds(polygon.getBounds(),{padding:[60,85],maxZoom:20,animate:false})
+      setLabel('Approximate lot boundary · '+place.parcel_number)
+    } else {
+      const center = [Number(place.latitude), Number(place.longitude)]
+      L.circleMarker(center,{color:'white',weight:3,fillColor:'#155af0',fillOpacity:1,radius:8}).addTo(overlay)
+      setLabel(lot === undefined ? 'Looking up lot…' : 'Address point only · Lot boundary unavailable')
+    }
+    return () => { overlay.remove() }
+  }, [place,lot,boundary])
 
   useEffect(()=>{
     setError(false)

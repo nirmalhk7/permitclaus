@@ -1,10 +1,9 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import dynamic from 'next/dynamic'
+import Property from './Property'
 import Skyline from './Skyline'
 
-const ParcelMap = dynamic(() => import('./ParcelMap'), { ssr: false })
 const views = ['Aerial', 'Streets', '3D']
 const noMatches = 'No matches. Enter a San Francisco address and check the ZIP code.'
 
@@ -155,7 +154,7 @@ export default function Home() {
         <div><h2>{place.address}</h2>San Francisco, CA {place.zip_code}</div>
         <a href={'https://sfplanninggis.org/pim?search='+encodeURIComponent(place.address)} target="_blank" rel="noreferrer">SF Planning ↗</a>
       </div>
-      <ParcelMap key={place.eas_baseid} place={place} mode={mode} onModeChange={next => {
+      <Property key={place.eas_baseid} place={place} mode={mode} onModeChange={next => {
         pushLocation(place, next)
         setMode(next)
       }}/>
