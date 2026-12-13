@@ -21,6 +21,7 @@ export default function Home() {
   const [matches, setMatches] = useState([])
   const [active, setActive] = useState(-1)
   const [place, setPlace] = useState(null)
+  const [searchVersion, setSearchVersion] = useState(0)
   const [mode, setMode] = useState('Aerial')
   const [status, setStatus] = useState('')
   const pending = useRef()
@@ -67,6 +68,7 @@ export default function Home() {
     pushLocation(row, nextMode)
     setMode(nextMode)
     setPlace(row)
+    setSearchVersion(version => version + 1)
     setQuery(row.address)
     input.current.blur()
   }
@@ -157,7 +159,7 @@ export default function Home() {
         <div><h2>{place.address}</h2>San Francisco, CA {place.zip_code}</div>
         <a href={'https://sfplanninggis.org/pim?search='+encodeURIComponent(place.address)} target="_blank" rel="noreferrer">SF Planning ↗</a>
       </div>
-      <Property key={place.eas_baseid} place={place} mode={mode} onModeChange={next => {
+      <Property key={place.eas_baseid} place={place} searchVersion={searchVersion} mode={mode} onModeChange={next => {
         pushLocation(place, next)
         setMode(next)
       }}/>

@@ -327,35 +327,106 @@ for (const failures of [1,2]) {
   })
 }
 
-test('parcel analysis prepares the selected parcel and checks a returned review',async ({page}) => {
-  await page.setViewportSize({width:320,height:800})
-  await page.goto('http://localhost:3200/?address=425+Brannan+St&id=366575&view=aerial')
-  await page.getByRole('button',{name:'Run parcel analysis'}).click({timeout:10000})
-  const panel = page.getByRole('region',{name:'Parcel analysis'})
-  await expect(panel.getByLabel('Board task')).toHaveValue(/425 Brannan St.*3787033/)
-  await expect(panel.getByText(/Vercel Board/).first()).toBeVisible()
-  await panel.getByText('Factory Droid').click()
-  const prompt = await panel.getByLabel('Droid prompt').inputValue()
+test('parcel analysis still verifies reviews through the API',async ({request}) => {
+  const send = (action,review) => request.post('http://localhost:3200/api/research',{
+    headers:{origin:'http://localhost:3200'},data:{address:'425 Brannan St',id:'366575',action,review}
+  })
+  const {task,prompt} = await (await send('prepare')).json()
+  expect(task).toMatch(/425 Brannan St.*3787033/)
   const facts = JSON.parse(prompt.split('\n').at(-1))
   expect(facts.boundsFeet).toEqual([76,125])
   expect(facts.zoningCode).toBe('CMUO')
   const answer = {...facts,next:'survey',question:'Can a surveyor confirm frontage?'}
-  const input = panel.getByLabel('Review JSON')
-  const check = panel.getByRole('button',{name:'Check review'})
-  await input.fill(JSON.stringify({...answer,parcel:'0787001'}))
-  await check.click()
-  await expect(panel).toContainText('Parcel evidence changed')
-  await input.fill(JSON.stringify(answer))
-  await check.click()
-  await expect(panel).toContainText('Surveyor — Can a surveyor confirm frontage?')
-  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(320)
+  expect((await (await send('check',{...answer,parcel:'0787001'})).json()).error).toContain('Parcel evidence changed')
+  expect((await (await send('check',answer)).json()).draft).toContain('Surveyor — Can a surveyor confirm frontage?')
+})
+
+test('each address search starts with a local PermitClaus greeting',async ({page})=>{
+  const messages = []
+  await page.route('**/api/president',async route=>{
+    messages.push(route.request().postDataJSON())
+    await route.fulfill({json:{reply:'A follow-up reply'}})
+  })
+  await page.goto('http://localhost:3200/')
+  const search = page.getByRole('combobox')
+  const conversation = page.getByRole('log',{name:'Conversation'})
+  await search.fill('425 Brannan St')
+  await search.press('Enter')
+  await expect(conversation).toContainText(/I’m PermitClaus.*425 Brannan St.*3787033/)
+  const chat = page.getByRole('complementary',{name:'PermitClaus'})
+  await expect(chat).toBeVisible()
+  expect(messages).toHaveLength(0)
+  await chat.getByRole('textbox').fill('Hello')
+  await chat.getByRole('button',{name:'Send message'}).click()
+  await expect(conversation).toContainText('A follow-up reply')
+  await search.fill('425 Brannan St')
+  await search.press('Enter')
+  await expect(conversation).not.toContainText('A follow-up reply')
+  await expect(conversation).toContainText('425 Brannan St')
+  await search.fill('41 Tacoma St')
+  await search.press('Enter')
+  await expect(conversation).toContainText(/I’m PermitClaus.*41 Tacoma St/)
+  await expect(conversation).not.toContainText(/425 Brannan St|3787033|null|undefined/)
+  expect(messages).toHaveLength(1)
+})
+
+test('PermitClaus uses a white title on a festive red header',async ({page})=>{
+  await page.goto('http://localhost:3200/?address=425+Brannan+St&id=366575&view=streets')
+  const title = page.getByRole('heading',{name:'PermitClaus',exact:true})
+  await expect(title).toHaveCSS('color','rgb(255, 255, 255)')
+  await expect(title.locator('../..')).toHaveCSS('background-color','rgb(167, 35, 57)')
+})
+
+test('PermitClaus replaces manual panels and keeps chat with the current address',async ({page})=>{
+  await page.setViewportSize({width:320,height:800})
+  const messages = []
+  await page.route('**/api/president',async route=>{
+    messages.push(route.request().postDataJSON())
+    await route.fulfill({json:{reply:'Reply for the selected parcel'}})
+  })
+  await page.goto('http://localhost:3200/?address=425+Brannan+St&id=366575&view=streets')
+  const chat = page.getByRole('complementary',{name:'PermitClaus'})
+  await expect(chat).toBeVisible()
+  await expect(page.getByText(/Vercel Board|Copy Droid prompt|Check against DataSF|Run parcel analysis/)).toHaveCount(0)
+  const field = chat.getByRole('textbox')
+  const send = chat.getByRole('button',{name:'Send message'})
+  await expect(send).toBeDisabled()
+  await field.fill('Hi PermitClaus')
+  await field.press('Enter')
+  await expect(chat.getByRole('log')).toContainText('Reply for the selected parcel')
+  expect(messages[0]).toMatchObject({address:'425 Brannan St',id:'366575',message:'Hi PermitClaus'})
   await page.getByRole('button',{name:'Streets'}).click()
-  await expect(panel).toContainText('Surveyor —')
+  await page.getByRole('button',{name:'Aerial'}).click()
+  await expect(chat).toContainText('Hi PermitClaus')
+  await field.fill('Tell me more')
+  await send.click()
+  await expect(chat.getByText('Reply for the selected parcel',{exact:true})).toHaveCount(2)
+  expect(messages[1].history).toHaveLength(3)
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(320)
   await page.getByRole('combobox').fill('41 Tacoma St')
   await page.keyboard.press('Enter')
   await expect(page.getByText(/no parcel ID/i)).toBeVisible()
-  await expect(panel).toHaveCount(0)
-  await expect(page.getByRole('button',{name:'Run parcel analysis'})).toHaveCount(0)
+  await expect(chat).not.toContainText('Hi PermitClaus')
+})
+
+test('PermitClaus keeps a failed message available for retry',async ({page})=>{
+  await page.route('**/api/president',route=>route.fulfill({status:503,json:{error:'PermitClaus is unavailable.'}}))
+  await page.goto('http://localhost:3200/?address=425+Brannan+St&id=366575&view=streets')
+  const chat = page.getByRole('complementary',{name:'PermitClaus'})
+  await expect(chat).toBeVisible()
+  await chat.getByRole('textbox').fill('Hello')
+  await chat.getByRole('button',{name:'Send message'}).click()
+  await expect(chat.getByRole('alert')).toContainText('unavailable')
+  await expect(chat.getByRole('textbox')).toHaveValue('Hello')
+})
+
+test('PermitClaus rejects cross-site, invalid address and empty messages before calling Factory',async ({request})=>{
+  const url = 'http://localhost:3200/api/president'
+  const headers = {origin:'http://localhost:3200'}
+  const data = {address:'425 Brannan St',id:'366575',message:' '}
+  expect((await request.post(url,{data,headers:{origin:'https://example.org'}})).status()).toBe(403)
+  expect((await request.post(url,{data,headers})).status()).toBe(400)
+  expect((await request.post(url,{data:{...data,address:'Oakland',message:'Hi'},headers})).status()).toBe(400)
 })
 
 test('analysis API rejects cross-site requests, outside addresses and unconfigured model execution',async ({request})=>{

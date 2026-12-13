@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
-import Analysis from './Analysis'
+import PermitClaus from './PermitClaus'
 
 const Nearby = dynamic(() => import('./Nearby'))
 const ParcelMap = dynamic(() => import('./ParcelMap'), { ssr: false })
 
-function ParcelDetails({id, lot, onRetry, place}) {
+function ParcelDetails({id, lot, onRetry}) {
   const help = useRef(null)
   const [trigger, setTrigger] = useState(null)
   const showZoning = Boolean(trigger)
@@ -69,11 +69,10 @@ function ParcelDetails({id, lot, onRetry, place}) {
       <a href={id ? 'https://data.sf.gov/resource/acdm-wktn.json?active=true&blklot='+encodeURIComponent(id) : 'https://data.sf.gov/d/acdm-wktn'} target="_blank" rel="noreferrer">DataSF parcels</a>
       {lot?.data_as_of && ' · '+lot.data_as_of.slice(0,10)}
     </small>
-    {id && lot?.data_as_of && <Analysis place={place}/>}
   </aside>
 }
 
-export default function Property({place,mode,onModeChange}) {
+export default function Property({place,mode,onModeChange,searchVersion}) {
   const id = place.parcel_number
   const [lot,setLot] = useState(id ? undefined : null)
   const [request,setRequest] = useState(0)
@@ -115,8 +114,9 @@ export default function Property({place,mode,onModeChange}) {
       <ParcelMap place={place} mode={mode} onModeChange={onModeChange} lot={lot}/>
     </div>
     <div className="sidebar">
-      <ParcelDetails place={place} id={id} lot={lot} onRetry={failed ? retry : null}/>
+      <ParcelDetails id={id} lot={lot} onRetry={failed ? retry : null}/>
       <Nearby place={place}/>
+      <PermitClaus key={searchVersion} place={place}/>
     </div>
   </div>
 }

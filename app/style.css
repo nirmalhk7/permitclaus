@@ -110,16 +110,40 @@ footer {font-size:14px;color:var(--muted);margin:12px 0}
   .property {grid-template-columns:minmax(0,1fr);gap:0}
   .parcel-details {padding:16px}
 }
-.analysis {margin-top:14px;min-width:0;overflow-wrap:anywhere;font-size:13px}
-.analysis button {font-weight:700;border-radius:10px;padding:10px 12px}
-.analysis .analyze {width:100%;background:var(--accent);color:white;font-size:14px}
-.analysis .analyze:hover {background:#103f34}
-.analysis button:disabled {opacity:.65;cursor:default}
-.analysis p {margin:8px 0}
-.analysis details,.analysis label {display:block;border-top:1px solid #d6dfda;margin-top:10px}
-.analysis summary,.analysis label {font-weight:750;padding:10px 0 3px;font-size:14px}
-.analysis summary {cursor:pointer}
-.analysis textarea {width:100%;display:block;resize:vertical;font:inherit;line-height:1.5;background:#fffdf7;color:inherit;padding:8px;border:1px solid #b4c9bf;border-radius:8px;margin:6px 0}
-.analysis textarea:focus-visible {outline:2px solid var(--accent)}
-.analysis .copy {background:#eaf4ee;color:var(--accent)}
-.analysis [role=alert] {color:var(--berry)}
+.permit-claus-chat {
+  --claus-red:#a72339;
+  --claus-ink:#59212c;
+  --claus-blush:#fff2f3;
+  min-width:0;
+  overflow-wrap:anywhere;
+  overflow:hidden;
+  padding:0;
+  background:#fff;
+  border-color:#eccbd1;
+}
+.permit-claus-chat-title {display:flex;align-items:center;gap:10px;padding:13px 16px;background:var(--claus-red);color:#fff}
+.permit-claus-chat-avatar {display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:#fff;flex:none}
+.permit-claus-chat h2 {font-size:18px;line-height:1.2;color:inherit}
+.permit-claus-chat p {margin:0;font-size:13px;color:var(--claus-ink)}
+.permit-claus-chat-title p {color:#fff0f2}
+.permit-claus-chat [role=log] {max-height:280px;overflow:auto;scrollbar-width:thin;padding:2px 16px 0}
+.permit-claus-chat [role=log] p {width:fit-content;max-width:92%;margin-top:10px;font-size:14px;line-height:1.5;white-space:pre-wrap}
+.permit-claus-chat .assistant {padding:9px 12px;background:var(--claus-blush);border:1px solid #f3d7dd;border-radius:14px 14px 14px 3px}
+.permit-claus-chat .user {margin-left:auto;background:var(--claus-red);color:#fff;padding:9px 12px;border-radius:14px 14px 3px 14px}
+.permit-claus-chat [role=alert] {margin:10px 16px 0;color:var(--claus-red)}
+.permit-claus-chat form {display:flex;align-items:center;gap:5px;margin:12px 16px 16px;padding:5px 5px 5px 12px;border:1px solid #dba7b0;border-radius:23px}
+.permit-claus-chat form:focus-within {border-color:var(--claus-red);box-shadow:0 0 0 2px #a7233926}
+.permit-claus-chat input {min-width:0;width:100%;outline:none;font-size:14px;color:var(--claus-ink)}
+.permit-claus-chat button {display:grid;place-items:center;background:var(--claus-red);color:#fff;width:36px;height:36px;border-radius:50%;flex:none}
+.permit-claus-chat button:disabled {background:var(--claus-blush);color:#83535d;cursor:default}
+.permit-claus-chat svg {width:21px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+.claus-prompts,.claus-evidence {display:grid;gap:6px;margin:10px 16px;color:var(--claus-ink);font-size:13px}
+.claus-evidence {display:block;margin:10px 0;overflow-wrap:anywhere}
+.claus-evidence summary {cursor:pointer;font-weight:700}
+.permit-claus-chat .claus-prompts button {
+  display:block;width:100%;height:auto;text-align:left;padding:8px 11px;line-height:1.4;
+  border-radius:12px;border:1px solid #e7bcc4;background:#fff;color:var(--claus-red);
+  font-size:14px;overflow-wrap:anywhere
+}
+.permit-claus-chat .claus-prompts button:is(:hover,:focus-visible){background:var(--claus-blush)}
