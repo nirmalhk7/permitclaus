@@ -1,0 +1,72 @@
+* {box-sizing:border-box}
+body {margin:0;color:#123f34;font:16px 'Manrope Variable',sans-serif;background:#fffdf7;--accent:#12614e;--berry:#bd2339;--muted:#53655f}
+button,input {font:inherit;color:inherit;border:none;background:none}
+button {cursor:pointer}
+a {color:var(--accent);text-underline-offset:3px}
+button:focus-visible,a:focus-visible {outline:3px solid #297965;outline-offset:3px}
+::selection {background:#cfe8dc}
+.home {min-height:100svh;display:grid;place-items:center;padding:28px 18px 14svh}
+.home header {width:min(100%,610px);text-align:center;min-width:0}
+.skyline {width:clamp(250px,65vw,390px);display:block;margin:auto;color:var(--accent)}
+h1 span {color:var(--berry)}
+h1 {font-family:'Fraunces Variable', Georgia, serif;font-size:clamp(38px,12vw,86px);letter-spacing:-.04em;font-weight:730;margin:0 0 32px;line-height:1.12}
+form {position:relative;text-align:left;z-index:5}
+.bar {background:white;display:flex;align-items:center;padding:7px 8px 7px 21px;gap:14px;border:1px solid #d6dfda;border-radius:40px;box-shadow:0 3px 12px #20396214,0 1px 3px #2039620a;transition:box-shadow .2s,border-color .2s}
+.bar:hover,.bar:focus-within {box-shadow:0 5px 19px #20396220}
+.bar:focus-within {border-color:#43836d}
+.bar svg {width:22px;flex:none;stroke:currentColor;stroke-width:1.9;fill:none;stroke-linecap:round;stroke-linejoin:round;color:var(--muted)}
+input {min-width:0;flex:1;outline:none;caret-color:var(--accent);padding:0;font-weight:500;line-height:2}
+input::placeholder {color:var(--muted);opacity:1}
+.bar button {display:grid;place-items:center;background:var(--berry);border-radius:50%;width:44px;height:44px;flex:none}
+.bar button:hover {background:#99182d}
+.bar button svg {color:white}
+.dropdown {position:absolute;top:calc(100% + 8px);background:white;width:100%;box-shadow:0 8px 34px #123f3421;border:1px solid #dfe4ed;border-radius:18px;padding:6px;max-height:45svh;overflow:auto}
+[role=option],[role=status]:not(:empty) {padding:12px 15px;border-radius:12px}
+[role=option] {cursor:pointer;font-weight:650}
+[role=option]:hover,[aria-selected=true] {background:#ebf5ee}
+small {color:var(--muted);font-weight:500;margin-left:6px}
+.results {padding:24px 4vw;max-width:1480px;margin:auto}
+.results header,.details {display:flex;align-items:center;gap:28px}
+.results h1 {white-space:nowrap;font-size:32px;margin:0}
+.results h1 a {text-decoration:none;color:inherit}
+.results form {flex:1;max-width:610px}
+.details {justify-content:space-between;margin:28px 0 16px;color:var(--muted);font-size:14px}
+.details a {white-space:nowrap;font-weight:650}
+h2 {font-size:24px;letter-spacing:-.03em;margin:0 0 3px;color:#123f34}
+.mapbox {position:relative;isolation:isolate;border-radius:18px;overflow:hidden}
+.map {height:max(380px,calc(100svh - 256px));z-index:0}
+.switch {position:absolute;top:12px;right:12px;display:flex;background:white;border-radius:12px;padding:4px;box-shadow:0 2px 8px #132c5140}
+.switch button {padding:10px 14px;font-size:14px;font-weight:700;border-radius:9px}
+.switch button[aria-pressed=true] {background:var(--accent);color:white}
+footer {font-size:14px;color:var(--muted);margin:12px 0}
+@media(prefers-reduced-motion:no-preference){
+  .spark {animation:twinkle 3.2s ease-in-out infinite alternate}
+  .spark:nth-child(even) {animation-delay:-2.4s}
+  @keyframes twinkle {from {opacity:.5} to {opacity:1}}
+}
+@media(max-width:720px){
+  .bar {gap:8px;padding:6px 6px 6px 14px}
+  .bar button {width:40px;height:40px}
+  .bar>svg {width:18px}
+  input {letter-spacing:-.025em}
+  .results header {display:block}
+  .results h1 {font-size:26px;margin-bottom:14px}
+  .details {margin:20px 0 12px;gap:8px;font-size:13px}
+  h2 {font-size:20px}
+  small {display:block;margin:2px 0 0}
+  .map {height:max(340px,calc(100svh - 303px))}
+}
+@media(max-width:365px){
+  .bar>svg {display:none}
+  .home {padding-inline:10px}
+}
+.neighborhood {position:absolute;inset:0;display:grid;place-items:center;background:#edf3fb}
+.neighborhood canvas {position:absolute;width:100%;height:100%;cursor:grab}
+.neighborhood canvas:active {cursor:grabbing}
+.neighborhood canvas:focus-visible {outline:3px solid var(--accent);outline-offset:-3px}
+.neighborhood p,.legend {position:relative;background:white;padding:10px 14px;border-radius:12px;font-size:13px;line-height:1.6;box-shadow:0 2px 12px #132c511a}
+.legend {position:absolute;left:12px;bottom:12px;max-width:calc(100% - 24px)}
+@media(max-width:480px){
+  .switch button {padding:9px 11px}
+  .legend {font-size:12px;padding:8px 10px}
+}
