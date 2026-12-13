@@ -326,3 +326,43 @@ for (const failures of [1,2]) {
     expect(attempts).toBe(failures+1)
   })
 }
+
+test('parcel analysis prepares the selected parcel and checks a returned review',async ({page}) => {
+  await page.setViewportSize({width:320,height:800})
+  await page.goto('http://localhost:3200/?address=425+Brannan+St&id=366575&view=aerial')
+  await page.getByRole('button',{name:'Run parcel analysis'}).click({timeout:10000})
+  const panel = page.getByRole('region',{name:'Parcel analysis'})
+  await expect(panel.getByLabel('Board task')).toHaveValue(/425 Brannan St.*3787033/)
+  await expect(panel.getByText(/Vercel Board/).first()).toBeVisible()
+  await panel.getByText('Factory Droid').click()
+  const prompt = await panel.getByLabel('Droid prompt').inputValue()
+  const facts = JSON.parse(prompt.split('\n').at(-1))
+  expect(facts.boundsFeet).toEqual([76,125])
+  expect(facts.zoningCode).toBe('CMUO')
+  const answer = {...facts,next:'survey',question:'Can a surveyor confirm frontage?'}
+  const input = panel.getByLabel('Review JSON')
+  const check = panel.getByRole('button',{name:'Check review'})
+  await input.fill(JSON.stringify({...answer,parcel:'0787001'}))
+  await check.click()
+  await expect(panel).toContainText('Parcel evidence changed')
+  await input.fill(JSON.stringify(answer))
+  await check.click()
+  await expect(panel).toContainText('Surveyor — Can a surveyor confirm frontage?')
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(320)
+  await page.getByRole('button',{name:'Streets'}).click()
+  await expect(panel).toContainText('Surveyor —')
+  await page.getByRole('combobox').fill('41 Tacoma St')
+  await page.keyboard.press('Enter')
+  await expect(page.getByText(/no parcel ID/i)).toBeVisible()
+  await expect(panel).toHaveCount(0)
+  await expect(page.getByRole('button',{name:'Run parcel analysis'})).toHaveCount(0)
+})
+
+test('analysis API rejects cross-site requests, outside addresses and unconfigured model execution',async ({request})=>{
+  const url = 'http://localhost:3200/api/research'
+  const headers = {origin:'http://localhost:3200'}
+  const data = {action:'prepare',address:'400 Van Ness Ave, Oakland',id:'454341'}
+  expect((await request.post(url,{data,headers:{origin:'https://example.org'}})).status()).toBe(403)
+  expect((await request.post(url,{data,headers})).status()).toBe(400)
+  expect((await request.post(url,{data:{...data,action:'run',address:'400 Van Ness Ave'},headers})).status()).toBe(403)
+})

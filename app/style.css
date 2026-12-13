@@ -110,3 +110,16 @@ footer {font-size:14px;color:var(--muted);margin:12px 0}
   .property {grid-template-columns:minmax(0,1fr);gap:0}
   .parcel-details {padding:16px}
 }
+.analysis {margin-top:14px;min-width:0;overflow-wrap:anywhere;font-size:13px}
+.analysis button {font-weight:700;border-radius:10px;padding:10px 12px}
+.analysis .analyze {width:100%;background:var(--accent);color:white;font-size:14px}
+.analysis .analyze:hover {background:#103f34}
+.analysis button:disabled {opacity:.65;cursor:default}
+.analysis p {margin:8px 0}
+.analysis details,.analysis label {display:block;border-top:1px solid #d6dfda;margin-top:10px}
+.analysis summary,.analysis label {font-weight:750;padding:10px 0 3px;font-size:14px}
+.analysis summary {cursor:pointer}
+.analysis textarea {width:100%;display:block;resize:vertical;font:inherit;line-height:1.5;background:#fffdf7;color:inherit;padding:8px;border:1px solid #b4c9bf;border-radius:8px;margin:6px 0}
+.analysis textarea:focus-visible {outline:2px solid var(--accent)}
+.analysis .copy {background:#eaf4ee;color:var(--accent)}
+.analysis [role=alert] {color:var(--berry)}
