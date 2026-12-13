@@ -1,0 +1,46 @@
+import {references} from './references.mjs'
+import {guidance} from './local.mjs'
+import {createHmac} from 'node:crypto'
+import {search} from '../api/search/index.js'
+import {lookup} from '../api/lot/lookup.js'
+import {prepare} from '../research.mjs'
+
+const fail=(error,status)=>Response.json({error},{status})
+const uuid=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/
+export async function workshop(request,suggestions){
+  const host=request.headers.get('host')
+  if(process.env.VERCEL||!['localhost:3200','127.0.0.1:3200'].includes(host)||
+    request.headers.get('origin')!=='http://'+host||request.headers.get('content-type')?.split(';')[0]!=='application/json')
+    return fail('Use the local parcel page.',403)
+  const {address,id,message,history=[],conversation,requestId}=await request.json().catch(()=>null)??{}
+  if(typeof address!=='string'||address.length>160||typeof id!=='string'||!/^\d+$/.test(id)||
+    (!suggestions&&(typeof message!=='string'||!message.trim()||message.length>1000))||
+    !Array.isArray(history)||history.length>6||history.some(m=>!['user','assistant'].includes(m?.role)||
+      typeof m.text!=='string'||m.text.length>2000))
+    return fail('Check your message and try again.',400)
+  const place=search(address).find(row=>row.exact&&row.eas_baseid===id)
+  if(!place?.parcel_number) return fail('Choose a San Francisco parcel first.',400)
+  const secret=process.env.PERMIT_WORKSHOP_SECRET
+  if(!secret||secret.length<32) return fail('Workshop offline. Check local setup and credits.',503)
+  if(!uuid.test(conversation)||!uuid.test(requestId)) return fail('Reload the parcel to start a new conversation.',400)
+  const key=value=>createHmac('sha256',secret).update(value).digest('hex').slice(0,32)
+  try{
+    let lot
+    const {facts}=await prepare('http://'+host+'/?'+new URLSearchParams({address,id}),{search,lookup:async parcel=>{
+      lot=await lookup(parcel,'workshop',request.signal)
+      return lot
+    }})
+    facts.guidance=await guidance(lot,undefined,request.signal)
+    facts.guidance.references=await references(facts,suggestions?undefined:message,undefined,request.signal)
+    const thread=key(id+':'+conversation)
+    const response=await fetch('http://127.0.0.1:3210/eve/v1/workshop/run',{
+      method:'POST',redirect:'error',cache:'no-store',signal:request.signal,
+      headers:{'content-type':'application/json',authorization:'Bearer '+secret},
+      body:JSON.stringify({facts,conversation:thread,requestId:key(thread+':'+(suggestions?'suggestions':requestId)),
+        suggestions,...(!suggestions&&{message:message.trim(),history:history.map(({role,text})=>({role,text}))})})
+    })
+    if(response.ok&&response.headers.get('content-type')?.includes('application/x-ndjson'))
+      return new Response(response.body,{headers:{'content-type':'application/x-ndjson','cache-control':'no-store'}})
+  }catch{}
+  return fail('Workshop unavailable. Check the parcel record and local workshop connection.',503)
+}

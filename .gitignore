@@ -1,4 +1,7 @@
 node_modules/
 .next/
 test-results/
+workshop/.eve/
+workshop/.board/
 .env*.local
+workshop/.output/

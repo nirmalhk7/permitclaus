@@ -1,0 +1,20 @@
+{
+  "name": "permit-workshop",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@ai-sdk/gateway": "^4.0.167",
+    "@vercel/board": "^0.80.0",
+    "@vercel/sandbox": "^5.3.1",
+    "eve": "^1.11.0"
+  },
+  "scripts": {
+    "build": "eve build --skip-sandbox-prewarm",
+    "start": "eve start --host 127.0.0.1 --port 3210 --no-schedules"
+  },
+  "overrides": {
+    "@vercel/cli-config": {
+      "zod": "4.6.7"
+    }
+  }
+}
