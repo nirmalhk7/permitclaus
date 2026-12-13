@@ -1,0 +1,44 @@
+.home,
+.results { isolation: isolate; }
+
+.holiday-snow {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(155deg, #f0f6f4, #fffdf7 65%, #fffdf7);
+}
+
+.holiday-snow span {
+  position: absolute;
+  border-radius: 50%;
+  background: white;
+  opacity: .75;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .holiday-snow span { animation: settle-snow ease-out both; }
+
+  @keyframes settle-snow {
+    from { transform: translate(-10px, -30px); }
+    to { transform: translate(0, 0); }
+  }
+}
+
+.holiday-ornament { display: block; width: 17px; pointer-events: none; }
+.holiday-ornament[data-holiday="reindeer"] { width: 34px; }
+.holiday-claus, .results header { position: relative; }
+.wordmark-hat { position: absolute; width: .8em; top: -.55em; right: -.25em; transform: rotate(12deg); }
+.permit-claus-chat-avatar .holiday-ornament { width: 28px; transform: rotate(-9deg); }
+
+.holiday-scene { position: relative; width: fit-content; margin-inline: auto; }
+.holiday-scene .holiday-ornament { position: absolute; width: 6%; }
+.holiday-scene [data-holiday="mistletoe"] { top: 24%; left: 9%; transform: rotate(-20deg); }
+.holiday-scene [data-holiday="candy-canes"] { bottom: 11%; left: -2%; }
+.holiday-scene [data-holiday="reindeer"] { width: 13%; top: 13%; right: 8%; transform: rotate(-9deg); }
+
+.holiday-trim { display: flex; align-items: center; gap: 8px; }
+@media (max-width: 720px) {
+  .holiday-trim { position: absolute; right: 0; top: 5px; }
+}

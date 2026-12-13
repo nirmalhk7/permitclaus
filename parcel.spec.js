@@ -366,3 +366,32 @@ test('analysis API rejects cross-site requests, outside addresses and unconfigur
   expect((await request.post(url,{data,headers})).status()).toBe(400)
   expect((await request.post(url,{data:{...data,action:'run',address:'400 Van Ness Ave'},headers})).status()).toBe(403)
 })
+
+test('holiday decorations appear on the search and parcel pages without covering controls', async ({page}) => {
+  await page.setViewportSize({width:320,height:800})
+  await page.emulateMedia({reducedMotion:'reduce'})
+  await page.goto('http://localhost:3200/')
+  await expect(page.locator('h1 [data-holiday="hat"]')).toHaveCount(0)
+  const checkDecorations = async () => {
+    for (const kind of ['mistletoe','reindeer','candy-canes']) {
+      const box = await page.locator(`[data-holiday="${kind}"]`).boundingBox()
+      expect(box.width, kind).toBeLessThanOrEqual(36)
+    }
+    for (const name of ['hat','snow','mistletoe','reindeer','candy-canes']) {
+      const decoration = page.locator(`[data-holiday="${name}"]`).first()
+      await expect(decoration).toBeVisible()
+      expect(await decoration.evaluate(element => !!element.closest('[aria-hidden="true"]'))).toBe(true)
+      await expect(decoration).toHaveCSS('pointer-events','none')
+    }
+    expect(await page.locator('[data-holiday="snow"]').evaluate(snow => snow.getAnimations({subtree:true}).length)).toBe(0)
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(320)
+  }
+  await checkDecorations()
+  const search = page.getByRole('combobox')
+  await search.fill('425 Brannan St')
+  await page.getByRole('button',{name:'Search',exact:true}).click()
+  await expect(page.getByRole('heading',{name:'425 Brannan St'})).toBeVisible()
+  await checkDecorations()
+  await page.getByRole('button',{name:'Streets'}).click()
+  await expect(page).toHaveURL(/view=streets/)
+})

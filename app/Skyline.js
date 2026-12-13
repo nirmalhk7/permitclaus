@@ -20,7 +20,7 @@ export default function Skyline() {
         <path fill="#ffbc36" stroke="#bc7814" strokeWidth=".7" d="M298 32l1.5 4 4.5.2-3.5 2.8 1 4.5-3.5-2.5-3.5 2.5 1-4.5-3.5-2.8 4.5-.2z"/>
       </g>
       <path d="M173 54v6m19-11v4m17-17v22m30-25v21m-73 15h7m6 1h6m-19 5h7m6 1h6"/>
-      <g transform="rotate(9 124 9)">
+      <g data-holiday="hat" pointerEvents="none" transform="rotate(9 124 9)">
         <path fill="#d8293c" d="M112 7Q110-3 102-4Q123-27 137 6Z"/>
         <path fill="white" d="M110 4Q123 1 138 4Q142 9 138 12Q122 10 110 12Q106 9 110 4Z"/>
         <circle cx="101" cy="-4" r="5" fill="white"/>
@@ -29,7 +29,7 @@ export default function Skyline() {
         {[[42,60],[52,51],[60,41],[77,45],[87,55],[98,56],[108,46],[116,29],[135,33],[144,46],[155,54],[166,59]].map(([x,y],i)=>
           <circle className="spark" key={x} cx={x} cy={y} r="2.45" fill={i%2 ? '#ffb42d' : '#de3040'}/>
         )}
-        {[[42,15],[84,-4],[156,24],[186,-9],[222,12],[273,7],[309,22],[18,54]].map(([x,y])=>
+        {[[84,-4],[156,24],[186,-9],[222,12],[309,22],[18,54]].map(([x,y])=>
           <path className="spark" key={x} transform={`translate(${x} ${y})`} fill="#e7a32d" d="M0-6Q.7-.7 5 0Q.7.7 0 6Q-.7.7-5 0Q-.7-.7 0-6"/>
         )}
       </g>

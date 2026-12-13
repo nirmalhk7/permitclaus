@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Property from './Property'
+import { HolidayScene, Ornament, Snow } from './Holiday'
 import Skyline from './Skyline'
 
 const views = ['Aerial', 'Streets', '3D']
@@ -116,10 +117,11 @@ export default function Home() {
     setActive((active < 0 && step < 0) ? matches.length - 1 : (active + step + matches.length) % matches.length)
   }
 
-  const wordmark = <>Permit <span>Claus</span></>
+  const wordmark = <>Permit <span className="holiday-claus">Claus{place && <Ornament kind="hat" className="wordmark-hat"/>}</span></>
   return <main className={place ? 'results' : 'home'}>
+    <Snow />
     <header>
-      {!place && <Skyline />}
+      {!place && <HolidayScene><Skyline /></HolidayScene>}
       <h1>{place ? <a href="/">{wordmark}</a> : wordmark}</h1>
       <form role="search" onSubmit={event => {
         event.preventDefault()
@@ -148,6 +150,7 @@ export default function Home() {
           </div>
         </div>
       </form>
+      {place && <HolidayScene />}
     </header>
     {place && <section>
       <div className="details">
