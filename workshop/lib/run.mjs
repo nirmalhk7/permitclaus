@@ -1,3 +1,5 @@
+import {amounts,completeQuote} from '../../app/workshop/claims.mjs'
+import {createHash} from 'node:crypto'
 import {execFile} from 'node:child_process'
 import {promisify} from 'node:util'
 import {mkdtemp,readFile,writeFile,rm} from 'node:fs/promises'
@@ -54,6 +56,13 @@ function fetchedBody(event,url){
   return envelope[3].trim()
 }
 
+const normalize=text=>text.replace(/\s+/g,' ').trim().toLowerCase()
+function matchesCitation(call,source){
+  if((call.parameters??call.input??call.args)?.url!==source.url)return false
+  if(!amounts(source.evidence).length)return true
+  return completeQuote(call.body,normalize(source.evidence))
+}
+
 const toolNames=new Set(['WebSearch','FetchUrl','ToolSearch'])
 function successfulCalls(events){
   const pending=new Map(),seen=new Set(),calls=[]
@@ -76,8 +85,10 @@ function successfulCalls(events){
       const results=pageText(event)
       if(!results||/^no (?:search )?results(?: found)?[.!]?$/i.test(results)) continue
     }
-    if(call.toolName==='FetchUrl'&&!fetchedBody(event,(call.parameters??call.input??call.args)?.url)) continue
-    calls.push(call)
+    if(call.toolName==='FetchUrl'){
+      const body=fetchedBody(event,(call.parameters??call.input??call.args)?.url)
+      if(body)calls.push({...call,body:normalize(body)})
+    }else calls.push(call)
   }
   return calls
 }
@@ -110,7 +121,7 @@ export function parse(events,stage,input={},dates){
     if(stage==='probe'&&!sources.length) throw Error('Missing research source')
     for(const s of sources){
       if(!sourced(s)||!Number.isFinite(Date.parse(s.date))||new Date(s.date).toISOString().slice(0,10)!==s.date||
-        !fetches.some(call=>(call.parameters??call.input??call.args)?.url===s.url))
+        !fetches.some(call=>matchesCitation(call,s)))
         throw Error('Citation missing from research trace')
     }
   }
@@ -124,6 +135,7 @@ export async function brief(stage,probe,root=join(process.cwd(),'..')){
   if(tools!=='WebSearch,FetchUrl') throw Error('Unexpected tool permissions')
   const policy=[
     instructions.trim(),
+    'Quote monetary evidence verbatim from the fetched page, including currency, both rate endpoints and per-square-foot units. Never introduce uncited amounts in text, assumptions or option names. Keep depth statements consistent with the current option and limit.',
     'Start with facts.guidance when present. These are leads, not verified citations. Read each map layer scope. A boundary intersection may only touch an edge and a centroid sample can miss a split district. Check coverage against the proposal and original maps. Escalate ambiguous boundaries. Null rows mean unavailable, empty rows mean no recorded matches in this query. Never infer no restrictions. Open relevant URLs with FetchUrl directly, not via Script. Use WebSearch to find current primary evidence and alternative official pages if a link fails. Never cite a failed fetch.',
     'facts.guidance.references is the read-only city catalog. Use rows for the parcel and question. roleSources contains additional starting points selected for this task. Match zone and special districts first, then relevant topics. Use only applicable documents. Never infer project scope from retrieval matches. origin identifies the official directory, observed is the indexing date and index rows are discovery leads. An archive entry is a historical pointer only. Never use archived text as current law. Find the section in the latest official edition and check subsequent amendments. Open the target and verify effective dates before relying on it. If empty, blocked or unavailable use official alternatives and disclose unresolved gaps.',
     'Today is '+new Date().toISOString().slice(0,10)+'. Respond with one JSON object only.',
@@ -151,11 +163,11 @@ function contract(stage){
   if(stage==='synthesis') return 'Return {"order":[]} with only the approved role keys in relevance order.'
   const source=JSON.stringify({url:'exact opened HTTPS URL',date:new Date().toISOString().slice(0,10),evidence:'specific support'})
   const tools='Use BOTH tools now. WebSearch for current official information using generic public terms only, then FetchUrl for every cited page. '
-  if(stage==='audit') return tools+'Independently FetchUrl every sources[].url, rule.url and prices[].rate.url for each approved role. Return {"decision":"...","approved":[],"revise":[],"issues":[],"sources":['+source+']}. Choose PASS, REVISE, NEEDS_HUMAN_REVIEW or INSUFFICIENT_EVIDENCE. Use role keys for approved and revise, specific corrections for issues and your own evidence for sources.'
+  if(stage==='audit') return tools+'Inspect each calculations[].lean verdict, matched dimensions, revision and ruleVersion. Lean proves only depth fit. Independently verify the rule edition and inputs. On CONFLICT request REVISE for design or human review. Independently FetchUrl every sources[].url, rule.url and prices[].rate.url for each approved role. Return {"decision":"...","approved":[],"revise":[],"issues":[],"sources":['+source+']}. Choose PASS, REVISE, NEEDS_HUMAN_REVIEW or INSUFFICIENT_EVIDENCE. Use role keys for approved and revise, specific corrections for issues and your own evidence for sources.'
   const detail={
     research:'Verify the parcel record and distinguish the mapped label from legal uses.',
-    regulation:'Open the district link and verify the relevant subsection. Only add availableIn and rule (source object) for a verified measured depth limit.',
-    design:'Only add options [{name,depthIn,areaSqFt}] for supported proposals, with integer inches and floor area in square feet.',
+    regulation:'Open the district link and verify the relevant subsection. Only add availableIn and rule (source object) for a verified measured depth limit. Include rule.version with the exact effective edition or amendment identifier, never a retrieval date or latest.',
+    design:'Only add options [{name,depthIn,areaSqFt}] for supported proposals, with integer inches and floor area in square feet. When correcting a depth conflict use the current availableIn and previous proposal, retain its name and recalculate floor area.',
     finance:'Only add prices [{name,lowCents,highCents,rate}] for matched designs with sourced integer cents per square foot and rate (source object).'
   }
   return tools+detail[stage]+' Return {"text":"short answer","sources":['+source+'],"assumptions":[],"consult":[]}. Use consult only for required additional role keys.'
@@ -176,7 +188,7 @@ export function taskPrompt(stage,input){
     JSON.stringify({stage,input})+'\nEnd of input. '+contract(stage)+' One JSON object only, no prose or Markdown.'
 }
 
-async function execute(stage,input,signal){
+export async function execute(stage,input,signal){
   const started=new Date().toISOString().slice(0,10)
   const {tools,policy}=await brief(stage,input.probe)
   const cwd=await mkdtemp(join(tmpdir(),'claus-'))
@@ -196,12 +208,31 @@ async function execute(stage,input,signal){
   }finally{await rm(cwd,{force:true,recursive:true})}
 }
 
-async function verify(payload){
-  const box=await Sandbox.create({networkPolicy:'deny-all',persistent:false,timeout:30000})
+const depthPath='/vercel/sandbox/depth'
+const binaryHash='4a6e86c524a0d5c9d35a86a98646dee0f77bcefea32add516bcca52c8ae55168'
+
+async function binary(){
+  const bytes=await readFile(join(process.cwd(),'.lean','depth'))
+  if(createHash('sha256').update(bytes).digest('hex')!==binaryHash) throw Error('Lean executable checksum mismatch')
+  return bytes
+}
+
+export async function verify(payload,launch=opts=>Sandbox.create(opts),load=binary){
+  const content=await load()
+  const box=await launch({architecture:'amd64',networkPolicy:'deny-all',persistent:false,timeout:30000})
   try{
-    const result=await box.runCommand('node',['-e','console.log(JSON.stringify(('+calculate.toString()+')(JSON.parse(process.argv[1]))))',JSON.stringify(payload)])
-    if(result.exitCode!==0) throw Error('Check failed')
-    return JSON.parse(await result.stdout())
+    await box.writeFiles([{path:depthPath,content,mode:0o755}])
+    const rows=calculate(payload)
+    for(const row of rows){
+      const {parcel,revision,name,areaSqFt,rule,depthIn,availableIn}=row
+      const binding=JSON.stringify({parcel,revision,name,areaSqFt,ruleVersion:rule.version,ruleURL:rule.url})
+      const result=await box.runCommand(depthPath,[String(depthIn),String(availableIn),binding])
+      if(result.exitCode!==0) throw Error('Lean checker failed')
+      const match=/^(PASS|CONFLICT) ([0-9]+) ([0-9]+) (.+)$/.exec((await result.stdout()).trim())
+      if(!match) throw Error('Invalid Lean response')
+      row.lean={...JSON.parse(match[4]),depthIn:Number(match[2]),availableIn:Number(match[3]),status:match[1]}
+    }
+    return rows
   }finally{await box.stop()}
 }
 

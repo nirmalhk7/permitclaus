@@ -9,7 +9,8 @@
     "eve": "^1.11.0"
   },
   "scripts": {
-    "build": "eve build --skip-sandbox-prewarm",
+    "build:lean": "node lean/build.mjs",
+    "build": "npm run build:lean && eve build --skip-sandbox-prewarm",
     "start": "eve start --host 127.0.0.1 --port 3210 --no-schedules"
   },
   "overrides": {

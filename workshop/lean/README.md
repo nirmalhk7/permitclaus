@@ -1,0 +1,13 @@
+# Lean depth verification
+
+Run `npm run build:lean --prefix workshop` from the repository root. The normal workshop build also runs this step. The build downloads the pinned Lean 4.8.0 Linux release and checks SHA-256 before extraction. Native Linux x64 needs Node, curl, tar, zstd and a shell. Other hosts need Docker with Linux containers and x86-64 emulation on ARM. For offline rebuilds, set `LEAN_ARCHIVE` to the original tar.zst and, on ARM, `LEAN_LIBC` to the matching Debian package. Both paths still require the pinned hashes.
+
+Run the worker from `workshop/` with the generated `.lean/depth` available there. Copying only the eve output directory omits this executable. A missing or modified artifact sends the design to human review. The binary stays out of Git.
+
+The theorem in [Depth.lean](Depth.lean) proves that the exact verdict function used by the executable can return PASS only when the proposed depth is at most the supplied limit. The command rejects zero, noninteger and out-of-range measurements. The worker uploads the checked binary to an ephemeral network-disabled amd64 Sandbox. Each option gets its own invocation. The program echoes the proposal identity alongside both parsed integer measurements and the verdict. The server compares the complete result against the parcel, option name, area, proposal revision, source URL, rule version, measurements and expected verdict before passing calculations to Frost. Pricing and ranking remain JavaScript calculations. Lean does not establish survey accuracy, applicability of the rule, authenticity of sources, cost correctness or permit eligibility.
+
+## Repeat the live exercise
+
+In `workshop/`, after checking Sandbox access and team credits, configure Vercel project OIDC, the signed-in Factory CLI and `PERMIT_GATEWAY_MODEL=custom:vercel-ai-gateway-account/claude-haiku-4-5-20251001`. Set `PERMIT_TEST_BALANCE` to the verified available Gateway credits and `PERMIT_CREDITS_VERIFIED=yes` only after checking that balance. Run `node lean/live.mjs`. This opt-in test uses credits. It keeps the Board thread local and uses the real worker, Sandbox, Tinker and Frost. Routing, the brief, the initial option and synthesis order are fixed fixtures. No database or hosted Board writes are needed.
+
+The test uses parcel 3787033 for context. The 120-inch client cap is illustrative. Section 830 is checked only for its CMUO heading. A 144-inch-wide, single-story rectangle starts at 121 inches deep. Frost should request revision of the failed design. Tinker should return Rear A at 120 inches deep and 120 square feet. The new Sandbox check and Frost must both pass before release.

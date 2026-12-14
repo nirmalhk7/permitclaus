@@ -1,12 +1,12 @@
+import {amounts,quotedRate,supportedCosts,consistentDepth,requestedDepthMatches} from './claims.mjs'
 import {isDeepStrictEqual} from 'node:util'
 
-// This function also runs verbatim in a network-isolated Sandbox. No model code is evaluated.
+// JavaScript owns pricing and ranking. Lean independently checks depth in Sandbox.
 export function calculate({options,preference,parcel,revision}) {
   const valid=n=>Number.isSafeInteger(n) && n>0 && n<=10000000
-  const sourced=s=>s && /^https:\/\//.test(s.url) && s.date && s.evidence
   const results=options.map(({name,depthIn,availableIn,areaSqFt,lowCents,highCents,rate,rule})=>{
     const measured=typeof name==='string'&&name.trim()&&valid(areaSqFt)&&valid(depthIn)&&valid(availableIn)&&sourced(rule)
-    const priced=valid(areaSqFt)&&valid(lowCents)&&valid(highCents)&&lowCents<=highCents&&sourced(rate)
+    const priced=valid(areaSqFt)&&valid(lowCents)&&valid(highCents)&&lowCents<=highCents&&sourced(rate)&&quotedRate(rate,lowCents,highCents)
     const status=!measured?'NEEDS_HUMAN_REVIEW':depthIn>availableIn?'CONFLICT':'PASS'
     return {parcel,revision,name,status,depthIn,availableIn,areaSqFt,rate,rule,
       lowUSD:priced?areaSqFt*lowCents/100:null,highUSD:priced?areaSqFt*highCents/100:null}
@@ -41,17 +41,23 @@ export function sourced(s){
 function supported(row){
   return typeof row?.text==='string' && row.text.trim() && list(row.sources).length>0 && row.sources.every(sourced)
 }
-// A dollar figure needs explicit source evidence or an independently checked total.
-function dollarAmounts(text){
-  const amounts=String(text).match(/(?:\$|\bUSD\s*)\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:[km]|million|thousand)\b)?|\b\d[\d,]*(?:\.\d+)?\s*(?:dollars|USD)\b/gi)??[]
-  return amounts.map(token=>{
-    const value=Number(token.replace(/[^\d.]/g,''))
-    return value*(/m(?:illion)?$/i.test(token)?1e6:/k$|thousand$/i.test(token)?1e3:1)
-  })
+const present=x=>typeof x==='string' && !!x.trim()
+function versioned(rule){
+  return sourced(rule)&&present(rule.version)&&!/^(?:unknown|n\/a|latest|current|tbd)$/i.test(rule.version.trim())
+}
+
+// A certificate is valid only for the exact proposal and controlling rule.
+function expectedCheck(row){
+  const {parcel,name,areaSqFt,revision,rule,depthIn,availableIn,status}=row
+  return {...row,lean:{parcel,name,areaSqFt,revision,ruleVersion:rule.version,
+    ruleURL:rule.url,depthIn,availableIn,status}}
+}
+function publicIssues(issues){
+  return issues.map(text=>amounts(text).length?'Confirm the disputed amount against its source.':text)
 }
 
 function defer(issues,audit='INSUFFICIENT_EVIDENCE'){
-  return {audit,issues,reply:audit==='NEEDS_HUMAN_REVIEW'?'Human review needed. Check the open questions below.':
+  return {audit,issues:publicIssues(issues),reply:audit==='NEEDS_HUMAN_REVIEW'?'Human review needed. Check the open questions below.':
     'There is not enough verified evidence to answer. Check the open questions below.'}
 }
 
@@ -85,25 +91,35 @@ export async function review(input,task,verify){
       }
       pending.push(...missing.filter(other=>!upstream.includes(other)))
     }
-    const options=list(findings.design?.options).slice(0,6).map(option=>{
-      const price=list(findings.finance?.prices).find(p=>p.name===option.name)
+    const proposed=findings.design?.options
+    if(list(superseded.design?.options).some(old=>!list(proposed).some(next=>next?.name===old.name)))
+      return defer(['The revised design omitted or renamed an option. Confirm which proposal to verify.'],'NEEDS_HUMAN_REVIEW')
+    if(proposed!==undefined&&(!Array.isArray(proposed)||proposed.length>6||proposed.some(o=>!o)))
+      return defer(['Check the proposal list. Each verification supports up to six named options.'],'NEEDS_HUMAN_REVIEW')
+    const options=list(proposed).map(option=>{
+      const price=list(findings.finance?.prices).find(p=>p?.name===option.name)
       return {name:option.name,areaSqFt:option.areaSqFt,depthIn:option.depthIn,
         availableIn:findings.regulation?.availableIn,rule:findings.regulation?.rule,
         lowCents:price?.lowCents,highCents:price?.highCents,rate:price?.rate}
     })
     let calculations=[]
     if(options.length){
-      const payload={options,preference:plan.preference,parcel:input.facts.parcel,revision}
-      // Compare the same JSON representation sent across the Sandbox boundary.
-      const expected=JSON.parse(JSON.stringify(calculate(payload)))
+      const payload={options,preference:plan.preference,parcel:input.facts?.parcel,revision}
+      const rows=calculate(payload)
+      if(!present(payload.parcel)||rows.some(r=>r.status==='NEEDS_HUMAN_REVIEW'||amounts(r.name).length||!versioned(r.rule))||
+        new Set(rows.map(r=>r.name.trim())).size!==rows.length)
+        return defer(['Check the parcel, unique option names, measured inches, floor areas and sourced rule version.'],'NEEDS_HUMAN_REVIEW')
+      const expected=JSON.parse(JSON.stringify(rows.map(expectedCheck)))
       try{
         calculations=await verify(payload)
+        if(!isDeepStrictEqual(JSON.parse(JSON.stringify(calculations)),expected))
+          return defer(['The Lean check or costs did not match this parcel, option, revision and rule version.'],'NEEDS_HUMAN_REVIEW')
       }catch{
         return defer(['The independent check failed. Confirm the proposal and costs manually.'],'NEEDS_HUMAN_REVIEW')
       }
-      if(!isDeepStrictEqual(JSON.parse(JSON.stringify(calculations??null)),expected))
-        return defer(['The independent check did not match this parcel and revision. Verify the inputs and totals.'],'NEEDS_HUMAN_REVIEW')
     }
+    if(findings.design&&!requestedDepthMatches(input.message,calculations,revision))
+      return defer(['Confirm the requested depth before evaluating a different proposal.'],'NEEDS_HUMAN_REVIEW')
     const audit=await task('audit',{...context,calculations})
     issues=strings(audit.issues)
     if(audit.decision==='REVISE'){
@@ -116,10 +132,10 @@ export async function review(input,task,verify){
       if(pending.length&&revision<3) continue
       return defer(issues,'NEEDS_HUMAN_REVIEW')
     }
+    if(calculations.some(c=>c.lean.status!=='PASS'))
+      return defer(['Proposed depth exceeds the checked limit. Revise the design or verify the limit with a professional.'],'NEEDS_HUMAN_REVIEW')
     const human=audit.decision==='NEEDS_HUMAN_REVIEW'
     if(!human&&audit.decision!=='PASS') return defer(issues)
-    if(!human&&calculations.some(c=>c.status==='NEEDS_HUMAN_REVIEW'))
-      return defer(['Confirm the option name, floor area, surveyed measurements and applicable depth limits.'],'NEEDS_HUMAN_REVIEW')
     if(!human && calculations.length && findings.finance && (
       !Array.isArray(findings.finance.prices) || findings.finance.prices.length!==options.length ||
       new Set(options.map(o=>o.name)).size!==options.length ||
@@ -130,15 +146,12 @@ export async function review(input,task,verify){
     if(!list(audit.sources).length || !audit.sources.every(sourced) || !approved.length ||
         (!human && (issues.length || approved.length!==Object.keys(findings).length)))
       return defer([...issues,'Confirm the missing supporting sources.'],human?audit.decision:undefined)
-    if(approved.includes('finance')){
-      const finance=findings.finance
-      const supportedAmounts=new Set(finance.sources.flatMap(s=>dollarAmounts(s.evidence)))
-      if(!human) for(const c of calculations){
-        for(const amount of [c.lowUSD,c.highUSD]) if(amount!=null) supportedAmounts.add(amount)
-        for(const amount of dollarAmounts(c.rate?.evidence)) supportedAmounts.add(amount)
-      }
-      if(dollarAmounts([finance.text,...strings(finance.assumptions)].join(' ')).some(n=>!supportedAmounts.has(n)))
-        return defer(['Confirm each amount with a dated fee schedule, comparable quote or checked calculation.'])
+    for(const role of approved){
+      const row=findings[role]
+      if(!consistentDepth(row,role,calculations))
+        return defer(['Confirm the stated depth against the current design and controlling rule.'],'NEEDS_HUMAN_REVIEW')
+      if(!supportedCosts(row,role==='finance'&&!human?calculations:[]))
+        return defer(['Confirm each amount with a dated fee schedule, comparable quote or checked calculation.'],human?audit.decision:undefined)
     }
     const guidance=input.facts?.guidance
     if(guidance && guidance.status!=='matched' && approved.some(k=>['regulation','design'].includes(k)))
@@ -161,7 +174,7 @@ export async function review(input,task,verify){
       for(const citation of [rule,rate]) if(sourced(citation)) evidence.push(citation)
     }
     const unique=new Map(evidence.map(s=>[JSON.stringify([s.url,s.date,s.evidence]),s]))
-    return {audit:audit.decision,issues,reply:(human?'Human review needed. ':'')+rows.map(r=>r.text).join('\n\n'),
+    return {audit:audit.decision,issues:publicIssues(issues),reply:(human?'Human review needed. ':'')+rows.map(r=>r.text).join('\n\n'),
       sources:[...unique.values()],assumptions:rows.flatMap(r=>strings(r.assumptions)),
       calculations:human?[]:calculations}
   }

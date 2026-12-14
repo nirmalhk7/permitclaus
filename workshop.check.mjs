@@ -12,7 +12,7 @@ test('all six droids grant only read-only web research',async()=>{
   }
 })
 
-const source={url:'https://sfplanning.org/',date:'2026-12-13',evidence:'District map'}
+const source={version:'test-v1',url:'https://sfplanning.org/',date:'2026-12-13',evidence:'District map'}
 const finding={text:'Review the district map.',sources:[source],assumptions:[]}
 const input={message:'How does zoning affect costs?',facts:{parcel:'3787033'},history:[]}
 const api=await import('./app/workshop/flow.mjs').catch(e=>{
@@ -27,7 +27,7 @@ function scenario(overrides={}) {
   return {steps,run:()=>api.review(input,async(role,data)=>{
     steps.push(role)
     return typeof replies[role]==='function'?replies[role](data):replies[role]
-  },async options=>api.calculate(options))}
+  },async options=>fixtureVerification(options))}
 }
 test('consultation adds the requested specialist and audit precedes synthesis',async()=>{
   assert.ok(api.review,'workshop must coordinate review')
@@ -63,7 +63,7 @@ test('unsupported claims and missing evidence cannot pass',async()=>{
 })
 test('rank feasible options using sourced unit costs and inch-based constraints',()=>{
   assert.ok(api.calculate)
-  const base={name:'small',depthIn:120,availableIn:120,areaSqFt:100,lowCents:20000,highCents:30000,rule:source,rate:source}
+  const base={name:'small',depthIn:120,availableIn:120,areaSqFt:100,lowCents:20000,highCents:30000,rule:source,rate:{...source,evidence:'$200–$300 per square foot'}}
   const result=api.calculate({options:[{...base,name:'large',areaSqFt:150},{...base,name:'conflict',depthIn:121},base],preference:'cost'})
   assert.deepEqual(result.map(x=>x.name),['small','large','conflict'])
   assert.equal(result[0].lowUSD,20000)
@@ -204,7 +204,7 @@ test('failed overlays cannot silently clear a proposal, even when base zoning ma
 
 test('a verified estimate exposes both calculation sources for homeowner inspection',async()=>{
   const rule={...source,url:code}
-  const rate={...source,url:'https://feecalculator.sfplanning.org/'}
+  const rate={...source,evidence:'$2–$3 per square foot',url:'https://feecalculator.sfplanning.org/'}
   const c=scenario({intake:{roles:['finance','design','regulation']},regulation:{...finding,availableIn:120,rule},
     design:{...finding,options:[{name:'A',depthIn:100,areaSqFt:500}]},
     finance:{...finding,prices:[{name:'A',lowCents:200,highCents:300,rate}]},
@@ -397,15 +397,15 @@ test('a recalled design and estimate are never passed as current to a revision',
 test('Sandbox evidence must match parcel, revision, current proposal and arithmetic before release',async()=>{
   const replies={intake:{roles:['regulation','design','finance']},regulation:{...finding,availableIn:120,rule:source},
     design:{...finding,options:[{name:'A',depthIn:90,areaSqFt:500}]},
-    finance:{...finding,prices:[{name:'A',lowCents:200,highCents:300,rate:source}]},
+    finance:{...finding,prices:[{name:'A',lowCents:200,highCents:300,rate:{...source,evidence:'$2–$3 per square foot'}}]},
     audit:{decision:'PASS',approved:['regulation','design','finance'],sources:[source]},synthesis:{order:['design']}}
   for(const change of [{parcel:'other'},{revision:4},{areaSqFt:1},{lowUSD:1},{status:'CONFLICT'},null]){
     const result=await api.review(input,async stage=>replies[stage],async payload=>
-      change?[{...api.calculate(payload)[0],...change}]:[])
+      change?[{...fixtureVerification(payload)[0],...change}]:[])
     assert.equal(result.audit,'NEEDS_HUMAN_REVIEW')
     assert.doesNotMatch(result.reply,/district map/)
   }
-  const ok=await api.review(input,async stage=>replies[stage],async payload=>JSON.parse(JSON.stringify(api.calculate(payload))))
+  const ok=await api.review(input,async stage=>replies[stage],async payload=>JSON.parse(JSON.stringify(fixtureVerification(payload))))
   assert.equal(ok.audit,'PASS')
   assert.equal(ok.calculations[0].parcel,input.facts.parcel)
   assert.equal(ok.calculations[0].revision,0)
@@ -503,5 +503,208 @@ test('project terms match city guides without leaking an address or inheriting a
       undefined,[{role:'user',text:'Add an ADU'}])
     assert.ok(terms.split(' ').includes(term),question)
     assert.doesNotMatch(terms,/adu|425|brannan/i)
+  }
+})
+
+function depthCase({version='edition-1',depthIn=120,change=x=>x,revise=false}={}){
+  const stages=[],audits=[]
+  const rule={...source,version}
+  const run=()=>api.review(input,async(stage,context)=>{
+    stages.push(stage)
+    if(stage==='intake')return {roles:['regulation','design','finance']}
+    if(stage==='regulation')return {...finding,availableIn:120,rule}
+    if(stage==='design')return {...finding,options:[{name:'A',areaSqFt:500,depthIn:context.revision?120:depthIn}]}
+    if(stage==='finance')return {...finding,prices:[{name:'A',lowCents:200,highCents:300,rate:{...source,evidence:'$2–$3 per square foot'}}]}
+    if(stage==='audit'){
+      audits.push(context.calculations[0])
+      if(revise&&!context.revision)return {decision:'REVISE',revise:['design'],issues:['Remove one inch.']}
+      return {decision:'PASS',approved:['regulation','design','finance'],issues:[],sources:[source]}
+    }
+    return {order:['design']}
+  },async payload=>change(fixtureVerification(payload)))
+  return {run,stages,audits}
+}
+
+function fixtureVerification(payload){
+  return api.calculate(payload).map(row=>({...row,lean:{
+    parcel:row.parcel,name:row.name,revision:row.revision,areaSqFt:row.areaSqFt,
+    ruleVersion:row.rule?.version,ruleURL:row.rule?.url,depthIn:row.depthIn,
+    availableIn:row.availableIn,status:row.status
+  }}))
+}
+
+test('Frost receives Lean exact fit and JavaScript prices, then a one-inch repair is reverified',async()=>{
+  for(const depthIn of [120,121]){
+    const c=depthCase({depthIn,revise:depthIn===121})
+    const result=await c.run()
+    assert.equal(result.audit,'PASS')
+    assert.deepEqual(c.audits.map(r=>[r.lean.status,r.lean.depthIn,r.lean.revision]),depthIn===120?
+      [['PASS',120,0]]:[['CONFLICT',121,0],['PASS',120,1]])
+    assert.equal(c.stages.filter(s=>s==='finance').length,c.audits.length)
+    assert.deepEqual([result.calculations[0].lowUSD,result.calculations[0].highUSD],[1000,1500])
+  }
+})
+
+test('missing or mismatched Lean evidence never reaches Frost or synthesis',async()=>{
+  for(const change of [rows=>rows.map(({lean,...row})=>row),()=>{throw Error('offline')},
+    ...Object.entries({parcel:'another',name:'B',areaSqFt:1,revision:1,ruleVersion:'old',
+      ruleURL:'https://example.org',depthIn:119,availableIn:130,status:'CONFLICT'})
+      .map(([field,value])=>rows=>{rows[0].lean[field]=value;return rows})]){
+    const c=depthCase({change})
+    assert.equal((await c.run()).audit,'NEEDS_HUMAN_REVIEW')
+    assert.equal(c.audits.length,0)
+    assert.ok(!c.stages.includes('synthesis'))
+  }
+})
+
+test('missing version stops before audit and a Frost PASS cannot override a Lean conflict',async()=>{
+  const missing=depthCase({version:' '})
+  assert.equal((await missing.run()).audit,'NEEDS_HUMAN_REVIEW')
+  assert.equal(missing.audits.length,0)
+  const conflict=depthCase({depthIn:121})
+  assert.equal((await conflict.run()).audit,'NEEDS_HUMAN_REVIEW')
+  assert.equal(conflict.audits[0].lean.status,'CONFLICT')
+  assert.ok(!conflict.stages.includes('synthesis'))
+})
+
+test('dropping the disputed option during a repair cannot bypass the Lean recheck',async()=>{
+  for(const options of [undefined,[],[{name:'Other',depthIn:120,areaSqFt:100}]]){
+    const c=scenario({intake:{roles:['regulation','design']},
+      regulation:{...finding,availableIn:120,rule:source},
+      design:({revision})=>({...finding,options:revision?options:[{name:'A',depthIn:121,areaSqFt:100}]}),
+      audit:({revision})=>revision?{decision:'PASS',approved:['regulation','design'],sources:[source]}:
+        {decision:'REVISE',revise:['design'],issues:['Trim A']}})
+    assert.equal((await c.run()).audit,'NEEDS_HUMAN_REVIEW')
+    assert.ok(!c.steps.includes('synthesis'))
+  }
+})
+
+test('144 inches cannot pass a 120-inch limit even when Frost approves all findings',async()=>{
+  const c=depthCase({depthIn:144})
+  const result=await c.run()
+  assert.equal(c.audits[0].lean.status,'CONFLICT')
+  assert.equal(result.audit,'NEEDS_HUMAN_REVIEW')
+  assert.ok(!c.stages.includes('synthesis'))
+})
+
+test('each specialist must substantiate dollar claims in text and assumptions, even on partial release',async()=>{
+  for(const role of ['design','research','regulation','finance']){
+    for(const fields of [{text:'This costs $75000.'},{assumptions:['Budget USD 75,000.']},
+      {text:'Budget 75k dollars.'},{text:'Expect $350–75,000.'}]){
+      const fee={...source,evidence:'Application fee $350.'}
+      const c=scenario({intake:{roles:[role]},[role]:{...finding,sources:[fee],...fields},
+        audit:{decision:'PASS',approved:[role],issues:[],sources:[source]}})
+      const result=await c.run()
+      assert.equal(result.audit,'INSUFFICIENT_EVIDENCE',role+JSON.stringify(fields))
+      assert.ok(!c.steps.includes('synthesis'))
+    }
+  }
+  const c=scenario({intake:{roles:['design','finance']},design:{...finding,text:'It costs $75000.'},
+    finance:{...finding,sources:[{...source,evidence:'Other work $75000.'}]},
+    audit:{decision:'NEEDS_HUMAN_REVIEW',approved:['design'],issues:['Check price'],sources:[source]}})
+  const result=await c.run()
+  assert.equal(result.audit,'NEEDS_HUMAN_REVIEW')
+  assert.doesNotMatch(JSON.stringify(result),/75000/)
+})
+
+test('verified costs must use both cited per-square-foot endpoints for the same revision',async()=>{
+  for(const [evidence,want] of [
+    ['District map','INSUFFICIENT_EVIDENCE'],
+    ['Filing fees $2 to $3 per permit','INSUFFICIENT_EVIDENCE'],
+    ['$2 to $5 per square foot','INSUFFICIENT_EVIDENCE'],
+    ['$2–$3 per square foot','PASS']
+  ]){
+    const rate={...source,evidence}
+    const result=await scenario({intake:{roles:['regulation','design','finance']},
+      regulation:{...finding,availableIn:120,rule:source},
+      design:{...finding,options:[{name:'A',areaSqFt:500,depthIn:120}]},
+      finance:{...finding,text:'A costs $1,000–$1,500.',prices:[{name:'A',lowCents:200,highCents:300,rate}]},
+      audit:{decision:'PASS',approved:['regulation','design','finance'],sources:[source]}}).run()
+    assert.equal(result.audit,want,evidence)
+    if(want!=='PASS')assert.equal(result.calculations,undefined)
+  }
+})
+
+test('a fit claim cannot skip the check or contradict checked depth or rule in prose',async()=>{
+  const option={name:'Rear A',areaSqFt:120,depthIn:120}
+  for(const [fields,regulation,want] of [
+    [{text:'Rear A is 144 inches deep and fits.'},{},'NEEDS_HUMAN_REVIEW'],
+    [{options:[],text:'The 12-foot-deep addition fits.'},{},'NEEDS_HUMAN_REVIEW'],
+    [{options:[option],text:'Rear A is 144 inches deep and fits.'},{},'NEEDS_HUMAN_REVIEW'],
+    [{options:[option],assumptions:['Depth: 12 feet.']},{},'NEEDS_HUMAN_REVIEW'],
+    [{options:[option]},{text:'The maximum depth is 110 inches.'},'NEEDS_HUMAN_REVIEW'],
+    [{options:[option]},{rule:{...source,evidence:'The maximum depth is 110 inches.'}},'NEEDS_HUMAN_REVIEW'],
+    [{options:[option],text:'Rear A is 10 feet deep and fits.',assumptions:['Width 144 inches.']},{text:'The maximum depth is 120 inches.'},'PASS']
+  ]){
+    const c=scenario({intake:{roles:['regulation','design']},
+      regulation:{...finding,availableIn:120,rule:source,...regulation},design:{...finding,...fields},
+      audit:{decision:'PASS',approved:['regulation','design'],sources:[source]}})
+    assert.equal((await c.run()).audit,want,JSON.stringify(fields))
+  }
+})
+
+test('a unit rate cannot be used as a flat price, and amounts cannot migrate between specialists',async()=>{
+  const rate={...source,evidence:'$150/sq ft'}
+  for(const role of ['finance','design']){
+    const c=scenario({intake:{roles:['finance','design']},
+      design:role==='design'?{...finding,text:'This costs $150.'}:finding,
+      finance:{...finding,text:role==='finance'?'Total $150.':'Rate $150/sq ft.',sources:[rate]},
+      audit:{decision:'PASS',approved:['finance','design'],sources:[source]}})
+    assert.equal((await c.run()).audit,'INSUFFICIENT_EVIDENCE')
+  }
+})
+
+test('calculation refuses invented or wrong-unit rates even before audit',()=>{
+  for(const [evidence,low,high,want] of [['District map',200,300,null],['$2–3 per permit',200,300,null],
+    ['$2–3/ft²',200,300,1000],['$2.50/sq ft',250,250,1250],['$2 to $3 per sq. ft.',200,300,1000]]){
+    const [r]=api.calculate({options:[{areaSqFt:500,lowCents:low,highCents:high,rate:{...source,evidence}}]})
+    assert.equal(r.lowUSD,want,evidence)
+  }
+})
+
+test('an unsupported amount cannot escape through audit issues, option labels or a contradictory review note',async()=>{
+  const out=await scenario({audit:{decision:'INSUFFICIENT_EVIDENCE',issues:['Budget $75000.']}}).run()
+  assert.doesNotMatch(JSON.stringify(out),/75000/)
+  for(const [name,depthIn] of [['A $75000',120],['A',144]]){
+    const result=await scenario({intake:{roles:['design','regulation']},regulation:{...finding,availableIn:120,rule:source},
+      design:{...finding,options:[{name,depthIn,areaSqFt:120}]},
+      audit:{decision:'PASS',approved:['design','regulation'],sources:[source],issues:depthIn>120?['This fits as proposed.']:[]}}).run()
+    assert.doesNotMatch(JSON.stringify(result),/75000|fits as proposed/)
+    assert.notEqual(result.audit,'PASS')
+  }
+})
+
+test('a first-pass fit cannot silently replace an explicitly requested depth',async()=>{
+  for(const depth of [120,144]){
+    const result=await api.review({...input,message:'Does Rear A with proposed depth '+depth+' inches fit a depth limit of 120 inches?'},async stage=>({
+      intake:{roles:['regulation','design']},regulation:{...finding,availableIn:120,rule:source},
+      design:{...finding,text:'Rear A fits.',options:[{name:'Rear A',depthIn:120,areaSqFt:500}]},
+      audit:{decision:'PASS',approved:['regulation','design'],sources:[source]},synthesis:{order:['design']}
+    })[stage],async payload=>fixtureVerification(payload))
+    assert.equal(result.audit,depth===120?'PASS':'NEEDS_HUMAN_REVIEW')
+  }
+})
+
+test('the original proposal, brief cap and named alternative stay bound to their measurements',async()=>{
+  const options=[{name:'Rear A',depthIn:120,areaSqFt:120},{name:'Rear B',depthIn:110,areaSqFt:110}]
+  for(const [message,design,limit] of [
+    ['Check proposal Rear A, 144 inches deep, against the brief 120-inch cap.',{options,text:'The proposal fits.'},120],
+    ['Check depth 144 inches against a depth cap of 120 inches.',{options:[{...options[0],depthIn:144}]},150],
+    ['Check designs.',{options,text:'Rear A is 110 inches deep and fits.'},120],
+    ['Check designs.',{text:'The 144-inch proposed rear addition is feasible within the 120-inch cap.'},120]
+  ]){
+    const result=await api.review({...input,message},async stage=>({
+      intake:{roles:['regulation','design']},regulation:{...finding,availableIn:limit,rule:source},
+      design:{...finding,...design},audit:{decision:'PASS',approved:['regulation','design'],sources:[source]},synthesis:{order:['design']}
+    })[stage],async payload=>fixtureVerification(payload))
+    assert.equal(result.audit,'NEEDS_HUMAN_REVIEW',message+design.text)
+  }
+})
+
+test('unsupported monetary wording and changed fee units cannot reuse a flat amount',async()=>{
+  for(const text of ['This costs seventy-five thousand dollars.','Budget 75 grand.','Budget $350 per hour.']){
+    const result=await scenario({intake:{roles:['design']},design:{...finding,text,sources:[{...source,evidence:'Flat fee $350.'}]},
+      audit:{decision:'PASS',approved:['design'],sources:[source]}}).run()
+    assert.equal(result.audit,'INSUFFICIENT_EVIDENCE',text)
   }
 })

@@ -64,7 +64,7 @@ sequenceDiagram
             Eve-->>API: Stream task activity as NDJSON
             API-->>Chat: Show which specialist is working
             opt Design options are present
-                Eve->>Eve: Check depth and sourced costs in network-isolated Vercel Sandbox<br/>Match returned parcel and revision
+                Eve->>Eve: Check depth with Lean in Vercel Sandbox and calculate costs in JavaScript<br/>Match parcel, option, revision and rule version
             end
             Eve->>Droid: Frost independently re-fetches sources and reviews claims
             Droid-->>Eve: Return pass, revision request or human-review decision

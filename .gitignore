@@ -5,3 +5,4 @@ workshop/.eve/
 workshop/.board/
 .env*.local
 workshop/.output/
+workshop/.lean/

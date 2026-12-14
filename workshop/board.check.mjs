@@ -360,3 +360,67 @@ test('a search acknowledgement without result text cannot satisfy research',()=>
     assert.throws(()=>parse(row),/research/)
   }
 })
+
+test('the Sandbox verifier runs only the pinned Lean binary and returns its actual verdict with JS costs',async()=>{
+  const input={parcel:'3787033',revision:2,options:[{name:'Rear A',depthIn:121,availableIn:120,areaSqFt:500,
+    lowCents:200,highCents:300,rate:{...source,evidence:'$2–$3 per square foot'},rule:{...source,version:'demo-1'}}]}
+  let stopped=0
+  const box={
+    async writeFiles(files){assert.equal(files[0].mode,0o755);assert.equal(files[0].path,'/vercel/sandbox/depth')},
+    async runCommand(cmd,args){
+      assert.equal(cmd,'/vercel/sandbox/depth')
+      assert.deepEqual(args.slice(0,2),['121','120'])
+      assert.deepEqual(JSON.parse(args[2]),{parcel:'3787033',revision:2,name:'Rear A',areaSqFt:500,
+        ruleVersion:'demo-1',ruleURL:source.url})
+      return {exitCode:0,stdout:async()=>'CONFLICT 121 120 '+args[2]+'\n'}
+    },
+    async stop(){stopped++}
+  }
+  assert.equal(typeof worker.verify,'function')
+  const launch=async config=>{
+    assert.equal(config.networkPolicy,'deny-all')
+    assert.equal(config.persistent,false)
+    assert.equal(config.architecture,'amd64')
+    return box
+  }
+  const [row]=await worker.verify(input,launch,async()=>Buffer.from("test binary"))
+  assert.equal(row.lean.status,'CONFLICT')
+  assert.equal(row.lowUSD,1000)
+  assert.equal(row.highUSD,1500)
+  for(const bad of [{exitCode:1},{exitCode:0,stdout:async()=>'PASS'}]){
+    box.runCommand=async()=>bad
+    await assert.rejects(worker.verify(input,launch,async()=>Buffer.from("test binary")))
+  }
+  assert.equal(stopped,3)
+})
+
+test('Noel supplies the edition and Frost receives explicit Lean review instructions',()=>{
+  assert.match(worker.taskPrompt('regulation',{}),/rule\.version/)
+  assert.match(worker.taskPrompt('audit',{}),/Lean/)
+})
+
+test('an invented fee quote fails both the specialist and the independent audit trace',()=>{
+  const priced={...data.regulation,text:'Fee is $350.',sources:[{...source,evidence:'Application fee $350.'}]}
+  const parse=(stage,body)=>worker.parse([
+    {type:'tool_call',toolName:'WebSearch',toolId:'s'},{type:'tool_result',toolId:'s',value:'SF fees'},
+    {type:'tool_call',toolName:'FetchUrl',toolId:'f',parameters:{url:source.url}},
+    {type:'tool_result',toolId:'f',value:body},
+    {type:'completion',finalText:JSON.stringify(stage==='audit'?{...data.audit,approved:['design']}:priced)}
+  ],stage,{findings:{design:priced}})
+  for(const stage of ['audit','design']){
+    assert.throws(()=>parse(stage,'Unrelated sidewalk fee $350.'),/research/)
+    assert.ok(parse(stage,'Schedule\nApplication fee   $350.\nNext item'))
+  }
+})
+
+test('a truncated monetary citation cannot change a unit rate into a total',()=>{
+  const row={...data.regulation,sources:[{...source,evidence:'$350'}]}
+  for(const value of ['$350/sq ft','$3500','$350 to $900','$100–$350']){
+    assert.throws(()=>worker.parse([
+      {type:'tool_call',toolName:'WebSearch',toolId:'s'},{type:'tool_result',toolId:'s',value:'SF fees'},
+      {type:'tool_call',toolName:'FetchUrl',toolId:'f',parameters:{url:source.url}},
+      {type:'tool_result',toolId:'f',value},
+      {type:'completion',finalText:JSON.stringify(row)}
+    ],'design'),/research/)
+  }
+})
