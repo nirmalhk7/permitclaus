@@ -708,3 +708,37 @@ test('unsupported monetary wording and changed fee units cannot reuse a flat amo
     assert.equal(result.audit,'INSUFFICIENT_EVIDENCE',text)
   }
 })
+
+test('production streams the selected parcel to the hosted Workshop only on trusted origins',async t=>{
+  const {workshop}=await import('./app/workshop/request.mjs')
+  const saved=process.env
+  process.env={...saved,VERCEL:'1',VERCEL_ENV:'production',PERMIT_WORKSHOP_SECRET:'x'.repeat(32)}
+  t.after(()=>{process.env=saved})
+  const host='permitclaus.nirmalhk7.com'
+  let runs=0
+  const send=(origin='https://'+host)=>workshop(new Request('https://'+host+'/api/president',{
+    method:'POST',headers:{host,origin,'content-type':'application/json'},
+    body:JSON.stringify({message:'Which district?',address:'400 Van Ness Ave',id:'454341',
+      conversation:crypto.randomUUID(),requestId:crypto.randomUUID(),probe:true,facts:{parcel:'other'}})
+  }),false,async input=>{
+    runs++
+    assert.equal(input.facts.parcel,'0787001')
+    assert.equal(input.probe,undefined)
+    assert.match(input.requestId,/^[a-f0-9]{32}$/)
+    return new Response('{"activity":"PermitClaus · intake"}\n', {headers:{'content-type':'application/x-ndjson'}})
+  })
+  t.mock.method(globalThis,'fetch',async request=>{
+    const url=new URL(request)
+    assert.equal(url.hostname,'data.sf.gov')
+    const id=url.pathname.split('/').pop().split('.')[0]
+    return Response.json(id==='acdm-wktn'?[{...lot,data_as_of:'2026-12-13'}]:records[id])
+  })
+  assert.equal((await send('https://evil.example')).status,403)
+  process.env.VERCEL_ENV='preview'
+  assert.equal((await send()).status,403)
+  process.env.VERCEL_ENV='production'
+  const result=await send()
+  assert.equal(result.status,200)
+  assert.match(await result.text(),/intake/)
+  assert.equal(runs,1)
+})

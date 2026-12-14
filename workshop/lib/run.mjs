@@ -188,6 +188,12 @@ export function taskPrompt(stage,input){
     JSON.stringify({stage,input})+'\nEnd of input. '+contract(stage)+' One JSON object only, no prose or Markdown.'
 }
 
+export function droidArgs(tools,policy){
+  return ['exec','--model',model(),'--no-cloud-sync','--no-telemetry',
+      '--require-folder-trust','--disable-builtin-skills','--only-tools',tools,'--append-system-prompt',policy,
+      '--file','input.json','--output-format','stream-json']
+}
+
 export async function execute(stage,input,signal){
   const started=new Date().toISOString().slice(0,10)
   const {tools,policy}=await brief(stage,input.probe)
@@ -196,9 +202,7 @@ export async function execute(stage,input,signal){
     await writeFile(join(cwd,'input.json'),taskPrompt(stage,input),{mode:0o600})
     const deadline=AbortSignal.timeout(120000)
     const runSignal=signal?AbortSignal.any([signal,deadline]):deadline
-    const {stdout}=await promisify(execFile)('droid',['exec','--model',model(),'--no-cloud-sync','--no-telemetry',
-      '--require-folder-trust','--disable-builtin-skills','--only-tools',tools,'--append-system-prompt',policy,
-      '--file','input.json','--output-format','stream-json'],{cwd,signal:runSignal,maxBuffer:8*1024*1024,
+    const {stdout}=await promisify(execFile)('droid',droidArgs(tools,policy),{cwd,signal:runSignal,maxBuffer:8*1024*1024,
       env:{HOME:env.HOME,PATH:env.PATH,TMPDIR:tmpdir(),FACTORY_API_KEY:env.FACTORY_API_KEY}}).catch(error=>{
       deadline.throwIfAborted()
       throw error
@@ -212,7 +216,7 @@ const depthPath='/vercel/sandbox/depth'
 const binaryHash='4a6e86c524a0d5c9d35a86a98646dee0f77bcefea32add516bcca52c8ae55168'
 
 async function binary(){
-  const bytes=await readFile(join(process.cwd(),'.lean','depth'))
+  const bytes=await readFile(join(process.cwd(),env.VERCEL?'workshop':'.','.lean','depth'))
   if(createHash('sha256').update(bytes).digest('hex')!==binaryHash) throw Error('Lean executable checksum mismatch')
   return bytes
 }
@@ -255,7 +259,7 @@ export async function run(input,services={}){
   const {credits:check=credits,execute:agent=execute,signal,notify=()=>{}}=services
   await check()
   const team=services.team??board({team:'nirmal-khedkars-projects',name:'General'})
-  if(!services.team) await checkPrivacy(team)
+  if(!services.team) await (services.checkAccess??checkPrivacy)(team)
   const president=team.as('permit-claus')
   const {conversation,requestId,facts,message,history}=input
   const root=await president.post(channel,{id:conversation,noSync:true,text:input.probe?'Workshop web access check':'Parcel review '+facts.parcel})
