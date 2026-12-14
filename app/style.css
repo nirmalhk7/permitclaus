@@ -138,12 +138,17 @@ footer {font-size:14px;color:var(--muted);margin:12px 0}
 .permit-claus-chat button:disabled {background:var(--claus-blush);color:#83535d;cursor:default}
 .permit-claus-chat svg {width:21px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 
-.claus-prompts,.claus-evidence {display:grid;gap:6px;margin:10px 16px;color:var(--claus-ink);font-size:13px}
-.claus-evidence {display:block;margin:10px 0;overflow-wrap:anywhere}
+.claus-prompts {
+  display:flex;align-items:center;gap:6px;margin:8px 12px 0;padding:4px;
+  overflow-x:auto;scrollbar-width:thin;scroll-padding-inline:4px
+}
+.claus-prompts small {margin:0}
+.claus-evidence {margin:10px 0;color:var(--claus-ink);font-size:13px;overflow-wrap:anywhere}
 .claus-evidence summary {cursor:pointer;font-weight:700}
 .permit-claus-chat .claus-prompts button {
-  display:block;width:100%;height:auto;text-align:left;padding:8px 11px;line-height:1.4;
-  border-radius:12px;border:1px solid #e7bcc4;background:#fff;color:var(--claus-red);
-  font-size:14px;overflow-wrap:anywhere
+  display:block;width:auto;height:auto;min-height:34px;padding:5px 10px;line-height:1.4;
+  border-radius:999px;border:1px solid #e7bcc4;background:#fff;color:var(--claus-red);
+  font-size:13px;font-weight:650;white-space:nowrap
 }
-.permit-claus-chat .claus-prompts button:is(:hover,:focus-visible){background:var(--claus-blush)}
+.permit-claus-chat .claus-prompts button:is(:hover,:focus-visible) {background:var(--claus-blush)}
+.permit-claus-chat .claus-prompts button:focus-visible {outline-offset:0}

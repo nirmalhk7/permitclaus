@@ -308,3 +308,200 @@ test('DataSF requests reuse one connection at a time and retry failures behind u
   assert.equal(packet.status,'matched')
   assert.deepEqual(order,['3i4a-hu95','h9wh-cg3m','rxfc-8aap','i98e-djp9','3i4a-hu95'])
 })
+
+test('follow-up retrieval keeps only the latest relevant user project and drops personal text',async()=>{
+  const {references}=await import('./app/workshop/references.mjs')
+  const history=[
+    {role:'user',text:'I also have a garage at 425 Brannan St'},
+    {role:'user',text:'Could I build a granny flat? Email alex@example.com about §134'},
+    {role:'assistant',text:'Consider a roof deck and §830.'}
+  ]
+  const lookup=async message=>{
+    let terms
+    await references({guidance:{}},message,async (city,zone,q)=>{terms=q;return []},undefined,history)
+    return terms
+  }
+  assert.match(await lookup('What would that cost?'),/\badu\b/)
+  assert.doesNotMatch(await lookup('What would that cost?'),/425|Brannan|alex|134|830|deck|roof|garage/i)
+  assert.doesNotMatch(await lookup('What would a new kitchen cost?'),/adu/)
+  assert.doesNotMatch(await lookup('How much would that roof cost?'),/adu/)
+  assert.doesNotMatch(await lookup(''),/adu/)
+})
+
+const ring=[[-122.41,37.77],[-122.41,37.78],[-122.42,37.78],[-122.41,37.77]]
+test('screen the complete mapped parcel including holes and separate pieces',async()=>{
+  const shifted=offset=>ring.map(([x,y])=>[x+offset,y])
+  const hole=[[-122.412,37.775],[-122.412,37.776],[-122.413,37.776],[-122.412,37.775]]
+  const shape={type:'MultiPolygon',coordinates:[[ring,hole],[shifted(0.1)]]}
+  const packet=await local.guidance({...lot,shape},async id=>records[id])
+  for(const layer of [packet.zones,packet.height,packet.special]){
+    const filter=new URL(layer.url).searchParams.get('$where')
+    assert.match(filter,/MULTIPOLYGON\(\(\(-122.41 37.77/)
+    assert.match(filter,/\),\(-122.412 37.775/)
+    assert.match(filter,/\)\),\(\(/)
+    assert.equal(layer.scope,'boundary')
+  }
+  assert.match(packet.scope,/touch/i)
+})
+
+test('fallback is explicit per layer and malformed geometry never enters filters',async()=>{
+  const shape={type:'Polygon',coordinates:[ring]}
+  const packet=await local.guidance({...lot,shape},async(id,params)=>{
+    if(id==='rxfc-8aap'&&params.$where.includes('POLYGON')) throw Error('rejected')
+    return records[id]
+  })
+  assert.equal(packet.zones.scope,'boundary')
+  assert.equal(packet.special.scope,'centroid')
+  assert.match(packet.scope,/centroid/i)
+  for(const invalid of [ring.slice(0,-1),[ring[0],['-122) OR true',37],ring[2],ring[0]],Array(500).fill(ring[0])]){
+    const result=await local.guidance({...lot,shape:{...shape,coordinates:[invalid]}},async id=>records[id])
+    assert.equal(result.zones.scope,'centroid')
+    assert.match(result.zones.url,/POINT/)
+  }
+})
+
+test('two different height districts cannot silently clear a design',async()=>{
+  const guidance=await local.guidance({...lot,shape:{type:'Polygon',coordinates:[ring]}},
+    async id=>id==='h9wh-cg3m'?[{height:'65-X'},{height:'80-X'}]:records[id])
+  const result=await api.review({...input,facts:{...input.facts,guidance}},async role=>({
+    intake:{roles:['regulation']},regulation:finding,audit:{decision:'PASS',approved:['regulation'],sources:[source]},synthesis:{order:[]}
+  })[role])
+  assert.equal(result.audit,'NEEDS_HUMAN_REVIEW')
+  assert.match(result.issues.join(' '),/height/i)
+})
+
+test('a recalled design and estimate are never passed as current to a revision',async()=>{
+  const c=scenario({intake:{roles:['regulation','design','finance']},regulation:finding,
+    design:({findings,revision,previous})=>{
+      if(revision){
+        assert.equal(findings.design,undefined)
+        assert.equal(findings.finance,undefined)
+        assert.equal(previous.text,'old design')
+        assert.equal(findings.regulation,finding)
+      }
+      return {...finding,text:revision?'new design':'old design'}
+    },finance:({findings,revision,previous})=>{
+      if(revision){
+        assert.equal(findings.design.text,'new design')
+        assert.equal(findings.finance,undefined)
+        assert.equal(previous.text,'old price')
+      }
+      return {...finding,text:revision?'new price':'old price'}
+    },audit:({revision})=>revision?{decision:'PASS',approved:['regulation','design','finance'],sources:[source]}:
+      {decision:'REVISE',revise:['design'],issues:['Correct scope']}})
+  const result=await c.run()
+  assert.equal(result.audit,'PASS')
+  assert.doesNotMatch(result.reply,/old/)
+})
+
+test('Sandbox evidence must match parcel, revision, current proposal and arithmetic before release',async()=>{
+  const replies={intake:{roles:['regulation','design','finance']},regulation:{...finding,availableIn:120,rule:source},
+    design:{...finding,options:[{name:'A',depthIn:90,areaSqFt:500}]},
+    finance:{...finding,prices:[{name:'A',lowCents:200,highCents:300,rate:source}]},
+    audit:{decision:'PASS',approved:['regulation','design','finance'],sources:[source]},synthesis:{order:['design']}}
+  for(const change of [{parcel:'other'},{revision:4},{areaSqFt:1},{lowUSD:1},{status:'CONFLICT'},null]){
+    const result=await api.review(input,async stage=>replies[stage],async payload=>
+      change?[{...api.calculate(payload)[0],...change}]:[])
+    assert.equal(result.audit,'NEEDS_HUMAN_REVIEW')
+    assert.doesNotMatch(result.reply,/district map/)
+  }
+  const ok=await api.review(input,async stage=>replies[stage],async payload=>JSON.parse(JSON.stringify(api.calculate(payload))))
+  assert.equal(ok.audit,'PASS')
+  assert.equal(ok.calculations[0].parcel,input.facts.parcel)
+  assert.equal(ok.calculations[0].revision,0)
+})
+
+test('a failed independent check sends the proposal to a human without releasing the unchecked result',async()=>{
+  const result=await api.review(input,async stage=>({
+    intake:{roles:['design']},design:{...finding,options:[{name:'A',depthIn:80,areaSqFt:420}]}
+  })[stage],async()=>{throw Error('Sandbox timeout')})
+  assert.equal(result.audit,'NEEDS_HUMAN_REVIEW')
+  assert.match(result.issues.join(' '),/check/i)
+  assert.doesNotMatch(result.reply,/district map/)
+})
+
+test('transient map errors retry the full parcel before degrading to its centroid',async()=>{
+  for(const error of [new DOMException('slow','TimeoutError'),new TypeError('fetch failed'),Object.assign(Error('gateway'),{status:503})]){
+    const requests=[]
+    const result=await local.guidance({...lot,shape:{type:'Polygon',coordinates:[ring]}},async (id,params)=>{
+      if(id==='3i4a-hu95'){
+        requests.push(params.$where)
+        if(requests.length===1) throw error
+      }
+      return records[id]
+    })
+    assert.equal(result.zones.scope,'boundary')
+    assert.equal(requests.length,2)
+    assert.equal(requests[0],requests[1])
+  }
+})
+
+test('a centroid match alone cannot clear zoning or design',async()=>{
+  const guidance=await local.guidance({...lot,shape:{type:'Polygon',coordinates:[ring]}},async(id,p)=>{
+    if(id==='3i4a-hu95'&&p.$where.includes('POLYGON')) throw Object.assign(Error('rejected'),{status:400})
+    return records[id]
+  })
+  assert.equal(guidance.status,'matched')
+  for(const role of ['regulation','design']){
+    const result=await api.review({...input,facts:{...input.facts,guidance}},async stage=>({
+      intake:{roles:[role]},[role]:finding,audit:{decision:'PASS',approved:[role],sources:[source]},synthesis:{order:[role]}
+    })[stage])
+    assert.equal(result.audit,'NEEDS_HUMAN_REVIEW')
+    assert.match(result.issues.join(' '),/boundary/i)
+  }
+})
+
+test('design-only checks require the named floor area even without a cost request',async()=>{
+  for(const option of [{name:'A',depthIn:90},{name:'A',areaSqFt:0,depthIn:90},{name:'',areaSqFt:50,depthIn:90}]){
+    const result=await scenario({intake:{roles:['regulation','design']},regulation:{...finding,availableIn:120,rule:source},
+      design:{...finding,options:[option]},audit:{decision:'PASS',approved:['regulation','design'],sources:[source]}}).run()
+    assert.equal(result.audit,'NEEDS_HUMAN_REVIEW')
+  }
+})
+
+test('synthesis receives current intent and conversation when prioritizing approved findings',async()=>{
+  const message='Start with the permit rules, then cost.'
+  const history=[{role:'user',text:'Build an ADU'}]
+  const result=await api.review({...input,message,history},async (stage,payload)=>{
+    if(stage==='synthesis'){
+      assert.equal(payload.message,message)
+      assert.deepEqual(payload.history,history)
+      return {order:['regulation']}
+    }
+    return {intake:{roles:['regulation']},regulation:finding,audit:{decision:'PASS',approved:['regulation'],sources:[source]}}[stage]
+  })
+  assert.equal(result.audit,'PASS')
+})
+
+test('a generic citation cannot support a standalone dollar amount even with Frost approval',async()=>{
+  for(const text of ['The ADU will cost exactly $100,000.','Budget USD 50000.','Estimate 50,000 dollars.']){
+    const result=await scenario({intake:{roles:['finance']},finance:{...finding,text},
+      audit:{decision:'PASS',approved:['finance'],sources:[source]}}).run()
+    assert.equal(result.audit,'INSUFFICIENT_EVIDENCE')
+    assert.doesNotMatch(result.reply,/100,000|50000|50,000/)
+  }
+  const fee={...source,evidence:'Planning application fee $350 for this category.'}
+  const result=await scenario({intake:{roles:['finance']},finance:{...finding,text:'The listed application fee is $350.',sources:[fee]},
+    audit:{decision:'PASS',approved:['finance'],sources:[source]}}).run()
+  assert.equal(result.audit,'PASS')
+})
+
+test('project terms match city guides without leaking an address or inheriting a different project',async()=>{
+  const {references}=await import('./app/workshop/references.mjs')
+  for(const [question,term] of [
+    ['How much to replace my roof?', 'reroofing'],
+    ['How much to re-roof?', 'reroofing'],
+    ['How much for roof decks?', 'deck'],
+    ['How much for a new bath?', 'bath'],
+    ['How much to replace a window?', 'replacement'],
+    ['How much to redo the siding?', 'siding'],
+    ['How much for photovoltaic panels?', 'solar'],
+    ['How much is floodplain review?', 'management']
+  ]){
+    let terms
+    await references({guidance:{}},question+' 425 Brannan St',async (city,zone,q)=>{terms=q;return []},
+      undefined,[{role:'user',text:'Add an ADU'}])
+    assert.ok(terms.split(' ').includes(term),question)
+    assert.doesNotMatch(terms,/adu|425|brannan/i)
+  }
+})

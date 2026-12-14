@@ -20,6 +20,9 @@ LAYERS = {
     'special': DATA+'rxfc-8aap.json?%24select=name%2Curl&%24limit=5000'
 }
 PAGES = {
+    'works': 'https://sfpublicworks.org/services/permits',
+    'fire': 'https://sf-fire.org/our-organization/division-fire-prevention-investigation/administrative-bulletins/2025',
+    'plancheck': 'https://sf-fire.org/services/plan-check',
     'zoning': PLANNING+'zoning',
     'permits': PLANNING+'permits',
     'interpretations': PLANNING+'permit/zoning-administrator-interpretations-planning-code',
@@ -70,11 +73,30 @@ def documents(origin,page):
     anchors=Anchors()
     # DBI labels the link with a sheet number, then gives its subject after a break.
     page=re.sub(r'(<a [^>]*>[A-Z]-[0-9]+[A-Z]?)</a><br[^>]*>([^<]+)',r'\1 — \2</a>',page)
+    if origin==PAGES['fire']:
+        page=re.sub(r'(\d+\.\d+)(?:\s|&nbsp;)*([A-Z]?)(<a [^>]*>)',r'\3\1 \2',page)
     anchors.feed(page)
     for href,title in anchors.links:
         link=url.urljoin(origin,href)
         parts=url.urlsplit(link)
-        if not title or parts.scheme!='https' or parts.netloc not in HOSTS:
+        if not title or parts.scheme!='https' or parts.query and origin in (PAGES['works'],PAGES['fire'],PAGES['plancheck']):
+            continue
+        if origin==PAGES['works']:
+            if parts.netloc=='sfpublicworks.org' and (parts.path=='/buildingpermits' or
+                    re.fullmatch('/services/permits/[a-z-]+',parts.path)) and parts.path.split('/')[-1] not in {
+                    'apply-online-registered-user','online-payment','permit-search','mobile-food-facilities',
+                    'free-sample-merchandise','street-vendor','display-merchandise'}:
+                yield row('index','SF Public Works — '+title,link,origin)
+            continue
+        if origin==PAGES['fire']:
+            if parts.netloc=='sf-fire.org' and re.fullmatch(r'/media/[0-9]+',parts.path):
+                yield row('guidance','SFFD 2025 bulletin '+title,link,origin)
+            continue
+        if origin==PAGES['plancheck']:
+            if link in (SF+'get-a-fire-alarm-permit',SF+'get-a-fire-sprinkler-permit','https://sf-fire.org/services/permits'):
+                yield row('index','SFFD — '+title,link,origin)
+            continue
+        if parts.netloc not in HOSTS:
             continue
         if parts.netloc=='codelibrary.amlegal.com' and parts.path.startswith('/codes/san_francisco/'):
             yield row('code',title,link,origin)
@@ -88,7 +110,13 @@ def documents(origin,page):
                 title='California Building Standards Code'
             yield row('directory',title,link,origin)
 
+# Project-specific official pages with ambiguous slugs. Include only while the
+# exact URL is listed in a municipal sitemap, avoiding notices and unrelated permits.
+GUIDES = frozenset(Path(__file__).with_name('sf-guides.txt').read_text().splitlines())
+
 def relevant(link):
+    if link in GUIDES:
+        return True
     path=url.urlsplit(link).path.removeprefix('/index.php').lower()
     if re.search(r'/(event|news|meeting|reports|press-release|location|departments|staff|calendar)(-|/)',path):
         return False

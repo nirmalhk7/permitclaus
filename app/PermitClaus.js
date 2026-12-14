@@ -31,7 +31,21 @@ function Evidence({item}){
   </details>
 }
 
-export default function PermitClaus({place}) {
+function parcelPrompts(address,lot){
+  const district=lot?.zoning_code
+  const dimensions=lot?.boundsFeet?.join(' × ')
+  return [
+    {label:district?`${district} zoning`:'Zoning',question:district
+      ?`What does ${district} zoning mean for ${address}?`
+      :`How can I verify the zoning for ${address}?`},
+    {label:dimensions?`${dimensions} ft lot`:'Lot measurements',question:dimensions
+      ?`What should I verify about the approximate ${dimensions} ft lot at ${address}?`
+      :`How can I verify the lot measurements for ${address}?`},
+    {label:'Permit fees',question:`How can I estimate permit fees for work at ${address}?`}
+  ]
+}
+
+export default function PermitClaus({place,lot}) {
   const [history,setHistory] = useState(() => {
     const parcel = place.parcel_number ? ` (parcel ${place.parcel_number})` : ''
     return [{
@@ -50,10 +64,13 @@ export default function PermitClaus({place}) {
     conversation.current??=crypto.randomUUID()
     const abort=new AbortController()
     suggestions.current=abort
-    post('/api/suggestions',{address:place.address,id:place.eas_baseid,conversation:conversation.current,
-      requestId:crypto.randomUUID()},abort.signal).then(result=>{
-      if(!abort.signal.aborted) setQuestions(result.questions??[])
-    }).catch(()=>{if(!abort.signal.aborted) setQuestions([])})
+    queueMicrotask(()=>{
+      if(abort.signal.aborted) return
+      post('/api/suggestions',{address:place.address,id:place.eas_baseid,conversation:conversation.current,
+        requestId:crypto.randomUUID()},abort.signal).then(result=>{
+        if(!abort.signal.aborted) setQuestions(result.questions??[])
+      }).catch(()=>{if(!abort.signal.aborted) setQuestions([])})
+    })
     return ()=>abort.abort()
   },[place.address,place.eas_baseid])
   const log = useRef(null)
@@ -92,6 +109,10 @@ export default function PermitClaus({place}) {
     }
   }
 
+  const prompts=questions?.length
+    ?questions.map(question=>({label:question,question}))
+    :parcelPrompts(place.address,lot)
+
   return <aside className="info-card permit-claus-chat" aria-label="PermitClaus">
     <div className="permit-claus-chat-title">
       <span className="permit-claus-chat-avatar" aria-hidden="true"><Ornament kind="hat"/></span>
@@ -101,10 +122,10 @@ export default function PermitClaus({place}) {
       {history.map(({role,text,review},i)=><div key={i}><p className={role} aria-label={role==='user'?'You':'PermitClaus'}>{text}</p>{review&&<Evidence item={review}/>}</div>)}
       {pending && <><p className="user">{pending}</p><p className="waiting">{activity}</p></>}
     </div>
-    {history.length===1&&!pending&&!input&&<div className="claus-prompts">
-      {questions===null?<small>Checking for suggestions…</small>:questions.length>0?<><strong>The elves suggest…</strong>
-        {questions.map(q=><button type="button" key={q} onClick={()=>send(q)}>{q}</button>)}</>:
-        <small>Suggestions unavailable</small>}
+    {history.length===1&&!pending&&!input&&<div className="claus-prompts" role="group" aria-label="Suggested questions">
+      {questions===null?<small>Checking for suggestions…</small>:
+        prompts.map(({label,question})=><button type="button" key={question} aria-label={question}
+          title={question} onClick={()=>send(question)}>{label}</button>)}
     </div>}
     {error && <p role="alert">{error}</p>}
     <form onSubmit={event=>{event.preventDefault();send(input.trim())}}>

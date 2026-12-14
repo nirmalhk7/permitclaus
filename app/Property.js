@@ -116,7 +116,7 @@ export default function Property({place,mode,onModeChange,searchVersion}) {
     <div className="sidebar">
       <ParcelDetails id={id} lot={lot} onRetry={failed ? retry : null}/>
       <Nearby place={place}/>
-      <PermitClaus key={searchVersion} place={place}/>
+      <PermitClaus key={searchVersion} place={place} lot={lot}/>
     </div>
   </div>
 }

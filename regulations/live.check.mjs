@@ -25,6 +25,7 @@ for(const [parcel,zone] of [['3787033','CMUO'],['0787001','P']]){
     const packet=await guidance(lot)
     assert.equal(lot.zoning_code,zone)
     assert.equal(packet.status,'matched')
+    for(const layer of [packet.zones,packet.height,packet.special]) assert.equal(layer.scope,"boundary")
     assert.ok(packet.height.rows?.length)
     assert.ok(packet.special.rows)
     assert.ok(packet.permits.rows)
@@ -51,5 +52,52 @@ test('homeowner wording and exact sections retrieve specific leads on Neon',asyn
   ]){
     const result=await references(facts,message)
     assert.ok(result.rows.slice(0,10).some(r=>pattern.test(r.title)),message)
+  }
+})
+
+test('live Neon returns role-specific primary sources even when a broad query fills the result window',async()=>{
+  const result=await references({zoningCode:'CMUO',guidance:{}},'What would that cost?',undefined,undefined,
+    [{role:'user',text:'Can I add a granny flat?'}])
+  assert.equal(result.status,'indexed')
+  assert.ok(result.rows.some(r=>/adu|accessory dwelling/i.test(r.title)))
+  for(const [stage,pattern] of Object.entries({
+    suggestions:/zoning/i,intake:/permits/i,research:/active and retired parcels/i,
+    regulation:/SF Planning Code/i,design:/design guidelines/i,finance:/fee calculator/i,
+    audit:/interpretations/i,synthesis:/permits/i
+  })){
+    const leads=result.leads[stage]
+    assert.ok(leads.some(r=>pattern.test(r.title)),stage)
+    assert.ok(leads.length<=5)
+    assert.equal(new Set(leads.map(r=>r.url)).size,leads.length)
+    assert.ok(leads.every(r=>r.observed&&r.origin&&r.url.startsWith('https://')&&r.kind!=='archive'))
+  }
+})
+
+test('construction logistics and fire questions retrieve the issuing agency',async()=>{
+  for(const [question,url] of [
+    ['Can I put scaffolding on the sidewalk?',/sfpublicworks\.org\/services\/permits\/street-space$/],
+    ['I need a dumpster for debris',/sfpublicworks\.org\/services\/permits\/debris-box-permit$/],
+    ['What about a fire sprinkler permit?',/sf\.gov\/get-a-fire-sprinkler-permit$/],
+    ['What does SFFD bulletin 2.04 cover?',/sf-fire\.org\/media\/\d+$/],
+    ['Do I need a permit for a fire alarm?',/sf\.gov\/get-a-fire-alarm-permit$/]
+  ]){
+    const result=await references({guidance:{},zoningCode:'CMUO'},question)
+    assert.ok(result.rows.slice(0,12).some(r=>url.test(r.url)&&(!question.includes('2.04')||r.title.includes('2.04'))),question)
+  }
+})
+
+test('home projects retrieve their specific city instructions in the first ten results',async()=>{
+  for(const [question,path] of [
+    ['Do I need a permit to replace my roof?', '/apply-reroofing-permit'],
+    ['Can I remodel my bathroom?', '/apply-kitchen-or-bath-remodel-permit'],
+    ['What is the title and link of the official SF Planning resource about decks and roof decks? I just want the city design guide to read. No feasibility, regulations or proposed dimensions.', '/resource/decks-and-roof-decks'],
+    ['May I add a roof deck?', '/resource/decks-and-roof-decks'],
+    ['Can I replace a window?', '/window-replacement'],
+    ['What about a solar panel permit?', '/step-by-step--get-permit-solar-photovoltaic-system'],
+    ['Is there a floodplain review?', '/comply-floodplain-management-requirements']
+  ]){
+    const result=await references({guidance:{},zoningCode:'CMUO'},question)
+    assert.equal(result.status,'indexed')
+    assert.ok(result.rows.slice(0,10).some(row=>new URL(row.url).pathname===path),question)
   }
 })

@@ -21,7 +21,7 @@ export async function workshop(request,suggestions){
   const place=search(address).find(row=>row.exact&&row.eas_baseid===id)
   if(!place?.parcel_number) return fail('Choose a San Francisco parcel first.',400)
   const secret=process.env.PERMIT_WORKSHOP_SECRET
-  if(!secret||secret.length<32) return fail('Workshop offline. Check local setup and credits.',503)
+  if(!secret||secret.length<32) return fail('Live chat needs local Workshop setup.',503)
   if(!uuid.test(conversation)||!uuid.test(requestId)) return fail('Reload the parcel to start a new conversation.',400)
   const key=value=>createHmac('sha256',secret).update(value).digest('hex').slice(0,32)
   try{
@@ -31,7 +31,7 @@ export async function workshop(request,suggestions){
       return lot
     }})
     facts.guidance=await guidance(lot,undefined,request.signal)
-    facts.guidance.references=await references(facts,suggestions?undefined:message,undefined,request.signal)
+    facts.guidance.references=await references(facts,suggestions?undefined:message,undefined,request.signal,suggestions?[]:history)
     const thread=key(id+':'+conversation)
     const response=await fetch('http://127.0.0.1:3210/eve/v1/workshop/run',{
       method:'POST',redirect:'error',cache:'no-store',signal:request.signal,

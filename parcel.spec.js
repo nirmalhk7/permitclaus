@@ -320,7 +320,7 @@ for (const failures of [1,2]) {
     }
     await expect(page.getByText(/Approximate lot boundary · 3787033/)).toBeVisible({timeout:12000})
     await expect(page.getByText(/CMUO · CENTRAL SOMA/)).toBeVisible()
-    await expect(page.getByText('76 × 125 ft')).toBeVisible()
+    await expect(page.getByRole('complementary',{name:'Parcel details'}).getByText('76 × 125 ft',{exact:true})).toBeVisible()
     await expect(retry).toBeHidden()
     await expect(page).toHaveURL(url)
     expect(attempts).toBe(failures+1)
