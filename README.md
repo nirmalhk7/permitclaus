@@ -21,7 +21,7 @@ Open [localhost:3200](http://localhost:3200). Address search and the map work wi
 
 ### Enable chat
 
-Follow the [Workshop setup](RESEARCH.md#chat-with-permitclaus-locally) to configure Factory, the Gateway model, the private Board channel, and Sandbox access. The app listens on port `3200` and the eve worker on port `3210`. With chat enabled, opening a parcel requests suggestions and consumes Gateway credits.
+Follow the [Workshop setup](RESEARCH.md#chat-with-permitclaus-locally) to configure Factory, the private Board channel, and Sandbox access for submitted messages. The app listens on port `3200` and the eve worker on port `3210`. Enable [generated suggestions](RESEARCH.md#generate-suggested-questions) separately to use one DeepSeek V4 Flash request when a parcel opens.
 
 ## Chatting with PermitClaus
 
@@ -36,15 +36,14 @@ sequenceDiagram
     participant Gateway as Vercel AI Gateway
 
     Note over Chat: User opens chat for a selected parcel<br/>Show local greeting and start a conversation
-    Chat->>API: POST /api/suggestions with address, ID and conversation ID
+    Chat->>API: POST /api/suggestions with address and ID
     API->>API: Validate local origin and exact SF address/ID pair
-    API->>Data: Load parcel context and read-only regulation leads
-    API->>Eve: Send authenticated suggestion request
-    Eve->>Board: Open or reuse the private conversation thread
-    Eve->>Droid: PermitClaus drafts parcel-specific sample questions
-    Droid->>Gateway: Generate with the configured BYOK model
-    Eve-->>API: Return three validated questions or an error
-    API-->>Chat: Show prompt buttons or official planning links
+    opt Generated suggestions enabled
+        API->>Data: Load optional zoning and approximate lot dimensions
+        API->>Gateway: One DeepSeek V4 Flash request for three questions
+        Gateway-->>API: Return structured questions
+    end
+    API-->>Chat: Show generated prompts or parcel-based fallback chips
 
     loop Each question or follow-up
         Note over Chat: User taps a prompt or types a message
