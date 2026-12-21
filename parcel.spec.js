@@ -19,7 +19,7 @@ test('search resolves a full SF address and shows the lot over imagery and stree
   await page.goto('http://localhost:3200')
   await expect(page).toHaveTitle(/Permit Claus/)
   await expect(page.getByRole('heading', {name:'Permit Claus',exact:true})).toBeVisible()
-  const field = page.getByRole('combobox')
+  const field = page.getByRole('combobox',{name:'San Francisco address'})
   await field.fill('400 Van Ness Avenue, San Francisco, CA 94102')
   await field.press('Enter')
   await expect(page.getByRole('heading', {name:/400 Van Ness Ave/i})).toBeVisible({timeout:15000})
@@ -37,7 +37,7 @@ test('search resolves a full SF address and shows the lot over imagery and stree
 test('mobile suggestions support keyboard selection and recovery after no matches', async ({page}) => {
   await page.setViewportSize({width:375,height:800})
   await page.goto('http://localhost:3200')
-  const field = page.getByRole('combobox')
+  const field = page.getByRole('combobox',{name:'San Francisco address'})
   await field.fill('00000000 nonexistent')
   await field.press('Enter')
   await expect(page.getByRole('status')).toContainText(/no match/i,{timeout:15000})
@@ -58,7 +58,7 @@ for (const [input, parcel] of [["123 O'Farrell Street #7", '0327021'], ['100 2nd
 
 test('shows an address point if no parcel ID exists',async ({page})=>{
   await page.goto('http://localhost:3200')
-  await page.getByRole('combobox').fill('41 Tacoma St')
+  await page.getByRole('combobox',{name:'San Francisco address'}).fill('41 Tacoma St')
   await page.getByRole('button',{name:'Search'}).click()
   await expect(page.getByText(/Address point only/)).toBeVisible({timeout:15000})
   await expect(page.locator('.leaflet-overlay-pane path')).toBeVisible()
@@ -66,7 +66,7 @@ test('shows an address point if no parcel ID exists',async ({page})=>{
 
 test('public imagery and interactive 3D surroundings share the selected lot', async ({page}) => {
   await page.goto('http://localhost:3200')
-  await page.getByRole('combobox').fill('400 Van Ness Ave')
+  await page.getByRole('combobox',{name:'San Francisco address'}).fill('400 Van Ness Ave')
   await page.keyboard.press('Enter')
   const map = page.getByRole('region',{name:'Parcel map'})
   await expect(map.getByText(/USGS/)).toBeVisible()
@@ -102,7 +102,7 @@ test('outside locations cannot resolve to an SF street with the same name', asyn
 
 test('rejects outside suggestions and submissions then accepts a corrected SF address', async ({page}) => {
   await page.goto('http://localhost:3200')
-  const field = page.getByRole('combobox')
+  const field = page.getByRole('combobox',{name:'San Francisco address'})
   await field.fill('400 Van Ness Ave, Oakland')
   await expect(page.getByRole('status')).toContainText(/San Francisco/)
   await expect(page.getByRole('option')).toHaveCount(0)
@@ -116,7 +116,7 @@ test('rejects outside suggestions and submissions then accepts a corrected SF ad
 
 test('address and map view URLs restore on refresh and history navigation', async ({page}) => {
   await page.goto('http://localhost:3200')
-  const field = page.getByRole('combobox')
+  const field = page.getByRole('combobox',{name:'San Francisco address'})
   const view = name => page.getByRole('button', {name, pressed:true})
   await field.fill('400 Van Ness Avenue, SF')
   await field.press('Enter')
@@ -196,7 +196,7 @@ test('nearby ranking uses geographic distance and formats feet and miles', async
 
 test('nearby results follow the selected address including an address without a lot', async ({page}) => {
   await page.goto('http://localhost:3200')
-  const field = page.getByRole('combobox')
+  const field = page.getByRole('combobox',{name:'San Francisco address'})
   const panel = page.getByRole('complementary',{name:'Nearby'})
   for (const [address,expected] of [
     ['400 Van Ness Ave', ['CPMC Van Ness Campus','0.49 mi','East Mall','0.66 mi','Van Ness Avenue & McAllister Street','275 ft']],
@@ -224,7 +224,7 @@ test('parcel card shows sourced zoning and approximate bounds above Nearby', asy
     expect((await nearby.boundingBox()).y).toBeGreaterThan(bounds.y + bounds.height)
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width)
   }
-  await page.getByRole('combobox').fill('41 Tacoma St')
+  await page.getByRole('combobox',{name:'San Francisco address'}).fill('41 Tacoma St')
   await page.keyboard.press('Enter')
   await expect(details).toContainText(/no parcel ID/i)
   await expect(details).not.toContainText(/PUBLIC|540 ft/i)
@@ -348,7 +348,7 @@ test('each address search starts with a local PermitClaus greeting',async ({page
     await route.fulfill({json:{reply:'A follow-up reply'}})
   })
   await page.goto('http://localhost:3200/')
-  const search = page.getByRole('combobox')
+  const search = page.getByRole('combobox',{name:'San Francisco address'})
   const conversation = page.getByRole('log',{name:'Conversation'})
   await search.fill('425 Brannan St')
   await search.press('Enter')
@@ -403,7 +403,7 @@ test('PermitClaus replaces manual panels and keeps chat with the current address
   await expect(chat.getByText('Reply for the selected parcel',{exact:true})).toHaveCount(2)
   expect(messages[1].history).toHaveLength(3)
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(320)
-  await page.getByRole('combobox').fill('41 Tacoma St')
+  await page.getByRole('combobox',{name:'San Francisco address'}).fill('41 Tacoma St')
   await page.keyboard.press('Enter')
   await expect(page.getByText(/no parcel ID/i)).toBeVisible()
   await expect(chat).not.toContainText('Hi PermitClaus')
@@ -458,7 +458,7 @@ test('holiday decorations appear on the search and parcel pages without covering
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(320)
   }
   await checkDecorations()
-  const search = page.getByRole('combobox')
+  const search = page.getByRole('combobox',{name:'San Francisco address'})
   await search.fill('425 Brannan St')
   await page.getByRole('button',{name:'Search',exact:true}).click()
   await expect(page.getByRole('heading',{name:'425 Brannan St'})).toBeVisible()

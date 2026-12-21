@@ -1,3 +1,5 @@
+import { appendRevision } from './history.mjs'
+
 export const existingUses = {unknown:'Unknown', home:'One existing home', storefront:'Storefront or other commercial use', other:'Other use or multiple homes'}
 export const intendedUses = {same:'More space for the same dwelling', additional:'Add a dwelling', other:'Other change of use'}
 export const priorities = {parking:'Keep parking', yard:'Preserve yard', disruption:'Minimize disruption'}
@@ -52,10 +54,10 @@ export function saveBrief(records, draft, goal) {
   if ((previous?.revision ?? 0) !== draft.revision) {
     throw new Error('This brief changed or was deleted in another tab. Reopen it before saving.')
   }
-  const next = {
+  const next = appendRevision(previous, {
     ...draft, revision:draft.revision + 1, goal:{...goal, area, notes:String(goal.notes || '').trim().slice(0,1000)},
     number:previous?.number ?? records.nextNumber ?? 1,
-  }
+  })
   const projects = previous ? records.projects.map(project => project.id === next.id ? next : project) : [...records.projects, next]
   return {projects, active:next.id, nextNumber:previous ? records.nextNumber : next.number + 1}
 }
@@ -64,6 +66,7 @@ export function saveBrief(records, draft, goal) {
 export function updateProject(records, draft, mutate) {
   const previous = records.projects.find(project => project.id === draft.id)
   if (previous?.revision !== draft.revision) throw new Error('This brief changed or was deleted in another tab. Reopen it before saving.')
-  const next = mutate(previous)
+  const changed = mutate(previous)
+  const next = changed.revision === previous.revision ? changed : appendRevision(previous, changed)
   return {...records,active:next.id,projects:records.projects.map(project => project.id === next.id ? next : project)}
 }

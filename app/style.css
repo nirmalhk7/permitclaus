@@ -183,3 +183,8 @@ footer {font-size:14px;color:var(--muted);margin:12px 0}
   .project-card {margin-top:16px}
   .project-options {grid-template-columns:minmax(0,1fr)}
 }
+
+.revision-changes {width:100%;table-layout:fixed;border-collapse:collapse;font-size:14px;text-align:start}
+.revision-changes th,.revision-changes td {padding:4px;border-bottom:1px solid #d6dfda;text-align:start;overflow-wrap:anywhere}
+.project-card .project-check {display:flex;align-items:center;gap:8px}
+.project-card .project-check input {width:auto}

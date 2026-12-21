@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react'
 import ExistingConditions from './ExistingConditions'
 import ProjectOptions from './ProjectOptions'
 import ReviewPacket from './ReviewPacket'
+import ProjectHistory from './ProjectHistory'
+import PilotLog from './PilotLog'
+import { recordPacket, recordScenarioReview } from './projects/history.mjs'
 import { saveOptions } from './projects/options.mjs'
 import { saveConditions } from './projects/conditions.mjs'
 import {
@@ -59,15 +62,17 @@ export default function ProjectBrief({parcel}) {
       setRecords(next)
       open(next.projects.find(project => project.id === next.active))
       setMessage(success)
+      return true
     } catch (error) {
       setMessage('Unsaved. ' + (error.name === 'Error' ? error.message : 'Local storage is unavailable. Try again.'))
+      return false
     }
   }
 
   const scope = projectScope(parcel, goal)
   return <section id="project-brief" className="info-card project-card" aria-label="Project brief">
     <h2>Project brief</h2>
-    <p>{parcel.verified ? 'Verified city parcel · Block / lot ' + parcel.block + ' / ' + parcel.lot : 'Address point only · Parcel unverified'}</p>
+    <p>{parcel.verified ? 'Verified city parcel · Block / lot ' + parcel.block + ' / ' + parcel.lot : 'Parcel unverified · Location notes only'}</p>
     {scope !== 'geometry' && <p>{guidance[scope]}</p>}
     {!parcel.geometry && <p>{guidance.geometry}</p>}
     {records && <>
@@ -104,12 +109,18 @@ export default function ProjectBrief({parcel}) {
       </form>
     </>}
     {draft && projectScope(parcel, draft.goal) === 'pilot' &&
-      <ExistingConditions key={draft.id+':'+draft.revision} project={draft} onSave={(facts, review) =>
+      <ExistingConditions key={'conditions:'+draft.id+':'+draft.revision} project={draft} onSave={(facts, review) =>
         update(current => updateProject(current, draft, project => saveConditions(project, facts, review)), 'Existing conditions saved on this device.')}/>}
     {draft && projectScope(parcel, draft.goal) === 'pilot' &&
-      <ProjectOptions key={draft.id+':'+draft.revision} project={draft} onSave={input =>
+      <ProjectOptions key={'options:'+draft.id+':'+draft.revision} project={draft} onSave={input =>
         update(current => updateProject(current, draft, project => saveOptions(project, input)), 'Comparison saved on this device.')}/>}
-    {draft && <ReviewPacket project={draft}/>}
+    {draft && <>
+      <ReviewPacket project={draft} onExport={at =>
+        update(current => updateProject(current, draft, project => recordPacket(project,at)), 'Packet recorded in project history.')}/>
+      <ProjectHistory key={'history:'+draft.id+':'+draft.revision} project={draft} onReview={review =>
+        update(current => updateProject(current, draft, project => recordScenarioReview(project,review)), 'Professional review saved on this device.')}/>
+      <PilotLog/>
+    </>}
     <p role="status">{message || (dirty ? 'Unsaved changes' : draft ? 'Saved revision ' + draft.revision : '')}</p>
   </section>
 }
