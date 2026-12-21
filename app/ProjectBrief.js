@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import ExistingConditions from './ExistingConditions'
+import ProjectOptions from './ProjectOptions'
+import { saveOptions } from './projects/options.mjs'
 import { saveConditions } from './projects/conditions.mjs'
 import {
   createBrief, emptyGoal, existingUses, intendedUses, priorities, projectScope,
@@ -62,7 +64,7 @@ export default function ProjectBrief({parcel}) {
   }
 
   const scope = projectScope(parcel, goal)
-  return <section className="info-card project-card" aria-label="Project brief">
+  return <section id="project-brief" className="info-card project-card" aria-label="Project brief">
     <h2>Project brief</h2>
     <p>{parcel.verified ? 'Verified city parcel · Block / lot ' + parcel.block + ' / ' + parcel.lot : 'Address point only · Parcel unverified'}</p>
     {scope !== 'geometry' && <p>{guidance[scope]}</p>}
@@ -103,6 +105,9 @@ export default function ProjectBrief({parcel}) {
     {draft && projectScope(parcel, draft.goal) === 'pilot' &&
       <ExistingConditions key={draft.id+':'+draft.revision} project={draft} onSave={(facts, review) =>
         update(current => updateProject(current, draft, project => saveConditions(project, facts, review)), 'Existing conditions saved on this device.')}/>}
+    {draft && projectScope(parcel, draft.goal) === 'pilot' &&
+      <ProjectOptions key={draft.id+':'+draft.revision} project={draft} onSave={input =>
+        update(current => updateProject(current, draft, project => saveOptions(project, input)), 'Comparison saved on this device.')}/>}
     <p role="status">{message || (dirty ? 'Unsaved changes' : draft ? 'Saved revision ' + draft.revision : '')}</p>
   </section>
 }

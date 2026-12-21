@@ -1,0 +1,49 @@
+import { useState } from 'react'
+import { compareOptions, currentChoice, optionFields, optionNames } from './projects/options.mjs'
+
+function OptionCard({option}) {
+  const ft = value => value === null ? 'Unknown' : value.toLocaleString('en-US')+' ft²'
+  const delta = option.delta
+  const goal = delta === null ? 'Unknown against goal' :
+    delta === 0 ? 'Meets area goal' : delta < 0 ? ft(-delta)+' short of goal' : ft(delta)+' above goal'
+  return <article className="project-option" aria-label={option.name}>
+    <h4>{option.name}</h4>
+    <dl>
+      <div><dt>Net usable gain</dt><dd>{ft(option.gain)} · {goal}</dd></div>
+      <div><dt>Added footprint</dt><dd>{ft(option.footprint)}</dd></div>
+      <div data-priority={option.priority === 'parking'}><dt>Parking and storage</dt><dd>{option.parking}</dd></div>
+      <div data-priority={option.priority === 'yard'}><dt>Yard use</dt><dd>{option.yard}</dd></div>
+      <div data-priority={option.priority === 'disruption'}><dt>Occupant disruption</dt><dd>{option.disruption}</dd></div>
+      <div><dt>Evidence</dt><dd>{option.evidence}</dd></div>
+    </dl>
+    <p>{option.question} <strong>{option.reviewer}</strong></p>
+  </article>
+}
+
+export default function ProjectOptions({project,onSave}) {
+  const choice = currentChoice(project)
+  const [input,setInput] = useState({...project.options?.estimates,selected:choice?.option ?? '',reason:choice?.reason ?? ''})
+  const options = compareOptions(project)
+  const change = key => event => setInput(current => ({...current,[key]:event.target.value}))
+  return <section aria-label="Option comparison" className="project-section">
+    <h3>Compare two options</h3>
+    {options.length ? <>
+      <p>Owner goal {project.goal.area} ft² of extra usable area. Estimates are preliminary and remain subject to measurement and city review.</p>
+      <div className="project-options">{options.map(option => <OptionCard key={option.id} option={option}/>)}</div>
+      <form onSubmit={event => {event.preventDefault();onSave(input)}}>
+        <div className="project-fields">
+          {Object.entries(optionFields).map(([key,label]) =>
+            <label key={key}>{label}<input value={input[key] ?? ''} inputMode="decimal" onChange={change(key)} placeholder="Unknown"/></label>)}
+          <label>Option to investigate<select value={input.selected} onChange={change('selected')}>
+            <option value="">Undecided</option>
+            {Object.entries(optionNames).map(([key,label]) => <option key={key} value={key}>{label}</option>)}
+          </select></label>
+          {input.selected && <label>Reason for this choice<textarea value={input.reason} onChange={change('reason')} rows={2} maxLength={500} required/></label>}
+        </div>
+        <div className="project-actions"><button type="submit">Save comparison</button></div>
+      </form>
+      {choice && <p>Selected for investigation on revision {choice.revision}. {optionNames[choice.option]}.</p>}
+      {!choice && project.options?.choice && <p>Inputs changed. Revisit the previous choice before proceeding.</p>}
+    </> : <p>Ask an architect to review this site outside the attached-garage and one-home scope.</p>}
+  </section>
+}

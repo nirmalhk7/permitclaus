@@ -118,9 +118,10 @@ export default function Property({place,mode,onModeChange,searchVersion}) {
     </div>
     <div className="sidebar">
       <ParcelDetails id={id} lot={lot} onRetry={failed ? retry : null}/>
-      {lot !== undefined && <ProjectBrief key={storageKey(parcel)} parcel={parcel}/>}
+      {lot !== undefined && <a className="project-jump" href="#project-brief">Open project brief ↓</a>}
       <Nearby place={place}/>
       <PermitClaus key={searchVersion} place={place} lot={lot}/>
     </div>
+    {lot !== undefined && <ProjectBrief key={storageKey(parcel)} parcel={parcel}/>}
   </div>
 }
