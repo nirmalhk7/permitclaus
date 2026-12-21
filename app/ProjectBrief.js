@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
+import ExistingConditions from './ExistingConditions'
+import { saveConditions } from './projects/conditions.mjs'
 import {
   createBrief, emptyGoal, existingUses, intendedUses, priorities, projectScope,
-  readBriefs, saveBrief, writeBriefs,
+  readBriefs, saveBrief, updateProject, writeBriefs,
 } from './projects/brief.mjs'
 
 const guidance = {
@@ -98,6 +100,9 @@ export default function ProjectBrief({parcel}) {
         </div>
       </form>
     </>}
+    {draft && projectScope(parcel, draft.goal) === 'pilot' &&
+      <ExistingConditions key={draft.id+':'+draft.revision} project={draft} onSave={(facts, review) =>
+        update(current => updateProject(current, draft, project => saveConditions(project, facts, review)), 'Existing conditions saved on this device.')}/>}
     <p role="status">{message || (dirty ? 'Unsaved changes' : draft ? 'Saved revision ' + draft.revision : '')}</p>
   </section>
 }

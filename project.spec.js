@@ -85,3 +85,33 @@ test('keeps a storage failure visible with the attempted goal', async ({page}) =
   await expect(brief(page)).toContainText('Unsaved')
   await expect(brief(page).getByLabel('Extra usable area (ft²)')).toHaveValue('200')
 })
+
+async function fillFact(region, name, value) {
+  const control = region.getByLabel(name,{exact:true})
+  if (await control.evaluate(element => element.tagName === 'SELECT')) await control.selectOption(value)
+  else await control.fill(value)
+  await region.getByLabel(name+' source',{exact:true}).selectOption('site')
+  await region.getByLabel(name+' source date',{exact:true}).fill('2026-12-20')
+  await region.getByLabel(name+' confidence',{exact:true}).selectOption('measured')
+}
+
+test('records provenance and reopens a professional check after a footprint edit', async ({page}) => {
+  await page.goto(home + residence)
+  await fillBrief(page,'200')
+  await brief(page).getByRole('button',{name:'Save brief'}).click()
+  const conditions = page.getByRole('region',{name:'Existing conditions'})
+  await fillFact(conditions,'House footprint width (in)','360')
+  await fillFact(conditions,'House footprint depth (in)','400')
+  await fillFact(conditions,'Garage gross area (ft²)','240')
+  await conditions.getByLabel('Professional role (optional)').fill('Architect')
+  await conditions.getByLabel('Professional check date').fill('2026-12-20')
+  await conditions.getByRole('button',{name:'Save existing conditions'}).click()
+  await expect(conditions).toContainText('House footprint 1,000 ft². Garage net usable area unknown.')
+  await expect(conditions).toContainText('Architect checked revision 2')
+  await page.reload()
+  await conditions.getByText('Edit existing conditions').click()
+  await conditions.getByLabel('House footprint depth (in)',{exact:true}).fill('420')
+  await conditions.getByRole('button',{name:'Save existing conditions'}).click()
+  await expect(conditions).toContainText('House footprint 1,050 ft²')
+  await expect(conditions).toContainText('Professional check pending')
+})

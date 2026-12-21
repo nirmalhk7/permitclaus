@@ -157,5 +157,13 @@ footer {font-size:14px;color:var(--muted);margin:12px 0}
 .project-card form,.project-fields {display:grid;gap:10px;min-width:0}
 .project-card label {display:grid;gap:4px;min-width:0;font-size:14px;font-weight:650}
 .project-card :is(input,select,textarea) {width:100%;min-width:0;padding:8px;border:1px solid #8ca69b;border-radius:7px;background:white;color:inherit;font:inherit}
-.project-actions {display:flex;flex-wrap:wrap;align-items:end;gap:8px;margin:8px 0}
+.project-actions {display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;margin:8px 0}
 .project-card button {min-height:40px;padding:6px 12px;border:1px solid #557f70;border-radius:7px;background:#edf5f0;color:#183e32;font:inherit;font-weight:650;cursor:pointer}
+
+.project-section {margin-top:16px;padding-top:14px;border-top:1px solid #d6dfda}
+.project-section h3 {margin:0 0 6px;font-size:18px}
+.project-section details[open] summary {margin-bottom:10px}
+.project-section ul {padding-inline-start:20px;font-size:14px}
+.project-fact {min-width:0;margin:0;padding:8px;border:1px solid #d6dfda;border-radius:7px}
+.project-fact > div {margin-top:6px}
+.project-fact legend {font-size:14px;font-weight:650}

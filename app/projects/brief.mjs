@@ -59,3 +59,11 @@ export function saveBrief(records, draft, goal) {
   const projects = previous ? records.projects.map(project => project.id === next.id ? next : project) : [...records.projects, next]
   return {projects, active:next.id, nextNumber:previous ? records.nextNumber : next.number + 1}
 }
+
+
+export function updateProject(records, draft, mutate) {
+  const previous = records.projects.find(project => project.id === draft.id)
+  if (previous?.revision !== draft.revision) throw new Error('This brief changed or was deleted in another tab. Reopen it before saving.')
+  const next = mutate(previous)
+  return {...records,active:next.id,projects:records.projects.map(project => project.id === next.id ? next : project)}
+}
