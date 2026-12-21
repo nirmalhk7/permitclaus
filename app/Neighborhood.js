@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { buildingMesh, buildingSections, cityBuildings, isPyramid, pyramidCenter, pyramidGeometry, parcelOutline, parcelSurface, ringBounds, sampleGrid } from './neighborhood.mjs'
+import { buildingMesh, buildingSections, cityBuildings, indexBuildingFeatures, isPyramid, pyramidCenter, pyramidGeometry, parcelOutline, parcelSurface, ringBounds, sampleGrid } from './neighborhood.mjs'
 import { gridScale, loadNeighborhoodData } from './neighborhood-data.mjs'
 
 function facadeTexture() {
@@ -56,7 +56,7 @@ function draw(canvas, place, boundary, buildings, details) {
     const polygons = geo.type === 'Polygon' ? [geo.coordinates] : geo.coordinates
     return polygons.map(polygon=>polygon.map(ring=>ring.slice(0,-1).map(point)))
   }
-  const elevation = (x,z)=>sampleGrid(details.heights,(longitude+x/east)*gridScale,(latitude-z/north)*gridScale)
+  const elevation = (x,z)=>sampleGrid(details.heightAt,(longitude+x/east)*gridScale,(latitude-z/north)*gridScale)
   const origin = elevation(0,0)
   const hasTerrain = origin !== null
   const groundHeight = (x,z)=>hasTerrain ? (elevation(x,z) ?? origin)-origin : 0
@@ -77,10 +77,10 @@ function draw(canvas, place, boundary, buildings, details) {
     grid.position.y = 0.03
     scene.add(grid)
   }
-  const features = details.features.map(feature=>{
+  const nearbyFeatures = indexBuildingFeatures(details.features.map(feature=>{
     const ring = feature.ring.map(point)
     return {...feature,ring,bounds:ringBounds(ring)}
-  })
+  }))
 
   const focus = new THREE.Vector3()
   let span = 170
@@ -146,7 +146,8 @@ function draw(canvas, place, boundary, buildings, details) {
   const palette = {glass:0x9ac3db,brick:0xce9784,stone:0xe2d8c4,wood:0xd3bda2,concrete:0xc7cbd1}
   const neutrals = [0xece8e2,0xd5dfea,0xf4f4f2,0xddd9d3,0xcdd6de]
   for (const block of blocks) {
-    const [x,z,a,b] = ringBounds(block.rings[0])
+    const bounds = ringBounds(block.rings[0])
+    const [x,z,a,b] = bounds
     const base = groundHeight((x+a)/2,(z+b)/2)
     const parts = block.selected ? selected : nearby
     const tint = new THREE.Color(block.selected ? 0xffffff :
@@ -167,7 +168,7 @@ function draw(canvas, place, boundary, buildings, details) {
         }
       }
     }
-    const sections = block.profile ? [] : buildingSections([block.rings],block.height,features)
+    const sections = block.profile ? [] : buildingSections([block.rings],block.height,nearbyFeatures(bounds))
     if (sections.some(section=>section.source==='osm')) {
       hasBuildingDetail = true
       sections.forEach(addSection)

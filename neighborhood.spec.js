@@ -8,10 +8,11 @@ const cityHeight = 7
 
 test('terrain interpolates a slope and falls back when a grid has a hole', () => {
   const heights = new Map([['0,0',10],['1,0',20],['0,1',30],['1,1',40]])
-  expect(model.sampleGrid(heights, 0.25, 0.75)).toBe(27.5)
+  const heightAt = (x,y) => heights.get(x+','+y)
+  expect(model.sampleGrid(heightAt, 0.25, 0.75)).toBe(27.5)
   heights.delete('1,1')
-  expect(model.sampleGrid(heights, 0.25, 0.75)).toBeNull()
-  expect(model.sampleGrid(new Map(), 0, 0)).toBeNull()
+  expect(model.sampleGrid(heightAt, 0.25, 0.75)).toBeNull()
+  expect(model.sampleGrid(() => undefined, 0, 0)).toBeNull()
 })
 
 for (const shape of ['gabled', 'hipped']) {
@@ -47,6 +48,16 @@ test('complete building parts replace the parent extrusion without duplicate vol
   const high = part(2,5,10,9)
   expect(model.buildingSections([[ring]],cityHeight,[low,high]).map(({height})=>height)).toEqual([4,9])
   expect(model.buildingSections([[ring]],cityHeight,[low])).toEqual([{rings:[ring],height:cityHeight}])
+})
+
+test('spatial pruning preserves building part order across cell edges', () => {
+  const footprint = [[24,-5],[40,-5],[40,5],[24,5]]
+  const part = (start,end,height) => ({ring:[[start,-5],[end,-5],[end,5],[start,5]],height,part:true})
+  const features = [part(32,40,9),part(24,32,4),...Array.from({length:40},(_,i)=>part(200+i*20,210+i*20,5))]
+  const candidates = model.indexBuildingFeatures(features)(model.ringBounds(footprint))
+  expect(candidates.length).toBeLessThan(features.length)
+  expect(model.buildingSections([[footprint]],7,candidates)).toEqual(model.buildingSections([[footprint]],7,features))
+  expect(model.buildingSections([[footprint]],7,candidates).map(({height})=>height)).toEqual([9,4])
 })
 
 test('an elevated building part starts above the ground', () => {
