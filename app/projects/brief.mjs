@@ -54,8 +54,16 @@ export function saveBrief(records, draft, goal) {
   if ((previous?.revision ?? 0) !== draft.revision) {
     throw new Error('This brief changed or was deleted in another tab. Reopen it before saving.')
   }
+  const normalized = {
+    existingUse:goal.existingUse, intendedUse:goal.intendedUse, priority:goal.priority, area,
+    notes:String(goal.notes || '').trim().slice(0,1000),
+  }
+  const oldGoal = previous ? {notes:'',...previous.goal} : null
+  if (oldGoal && Object.entries(normalized).every(([key,value]) => oldGoal[key] === value)) {
+    return {...records,active:previous.id}
+  }
   const next = appendRevision(previous, {
-    ...draft, revision:draft.revision + 1, goal:{...goal, area, notes:String(goal.notes || '').trim().slice(0,1000)},
+    ...draft, revision:draft.revision + 1, goal:normalized,
     number:previous?.number ?? records.nextNumber ?? 1,
   })
   const projects = previous ? records.projects.map(project => project.id === next.id ? next : project) : [...records.projects, next]

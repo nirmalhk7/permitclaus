@@ -5,7 +5,7 @@ import ReviewFindings from './evidence/ReviewFindings'
 export default function ProjectEvidence({project,report,onSave,onReview}) {
   const [status,setStatus] = useState('')
   const pending = useRef(null)
-  useEffect(() => () => pending.current?.abort(), [])
+  useEffect(() => () => pending.current?.abort(), [project.revision])
   async function load() {
     pending.current?.abort()
     const request = new AbortController()
@@ -32,7 +32,7 @@ export default function ProjectEvidence({project,report,onSave,onReview}) {
     <button type="button" onClick={load}>{report ? 'Refresh city evidence' : 'Load city evidence'}</button>
     <p role="status">{status}</p>
     {report && <details>
-      <summary>{open} open evidence questions · Review sources and dispositions</summary>
+      <summary>{open} open evidence {open === 1 ? 'question' : 'questions'} · Review sources and dispositions</summary>
       <ReviewFindings address={project.parcel.address} report={report} onReview={onReview}/>
     </details>}
   </section>

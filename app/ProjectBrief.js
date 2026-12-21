@@ -120,7 +120,7 @@ export default function ProjectBrief({parcel}) {
       <ProjectOptions key={'options:'+draft.id+':'+draft.revision} project={draft} onSave={input =>
         update(current => updateProject(current, draft, project => saveOptions(project, input)), 'Comparison saved on this device.')}/>}
     {draft && <>
-      {parcel.verified && <ProjectEvidence key={'evidence:'+draft.id+':'+draft.revision} project={draft} report={evidence}
+      {parcel.verified && <ProjectEvidence key={'evidence:'+draft.id} project={draft} report={evidence}
         onSave={report => update(current => updateProject(current,draft,project => saveEvidence(project,report)), 'Parcel evidence saved.')}
         onReview={disposition => update(current => updateProject(current,draft,project => saveDisposition(project,disposition)), 'Evidence disposition saved.')}/>}
       {projectScope(parcel,draft.goal) === 'pilot' && <ProjectYard key={'yard:'+draft.id+':'+draft.revision}

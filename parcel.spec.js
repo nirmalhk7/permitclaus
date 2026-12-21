@@ -28,7 +28,7 @@ test('search resolves a full SF address and shows the lot over imagery and stree
   await expect(page.getByText(/Approximate lot boundary · 0787001/)).toBeVisible({timeout:15000})
   const outline = map.locator('.leaflet-overlay-pane path[fill-rule=evenodd]:not([fill=none])')
   await expect(outline).toBeVisible()
-  await expect(map.locator('img.leaflet-tile-loaded').first()).toBeVisible()
+  await expect(map.locator('img.leaflet-tile-loaded').first()).toBeVisible({timeout:15000})
   await page.getByRole('button', {name:'Streets'}).click()
   await expect(outline).toBeVisible()
   await expect(map.getByText(/OpenStreetMap/)).toBeVisible()

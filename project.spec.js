@@ -233,7 +233,7 @@ test('checks a reviewed surveyed addition from the parcel and includes its diagr
   await brief(page).getByRole('button',{name:'Save brief'}).click()
   await page.getByRole('button',{name:'Load city evidence'}).click()
   const evidence = page.getByRole('region',{name:'Project evidence'})
-  await evidence.getByText(/1 open evidence questions/).click()
+  await evidence.getByText(/1 open evidence question/).click()
   await expect(evidence).toContainText('What is the verified effective version')
   const yard = page.getByRole('region',{name:'Reviewed rear-yard constraint'})
   await yard.getByText('Enter reviewed survey and rule').click()

@@ -25,3 +25,9 @@ test('saves immutable parcel identity and rejects invalid or stale input', () =>
     assert.throws(() => saveBrief(empty, draft, {...goal, area}), /positive/)
   }
 })
+
+test('resaving unchanged intake does not reopen the project revision', () => {
+  const started = saveBrief({projects:[],active:null},createBrief(parcelIdentity(place,lot)),goal)
+  const saved = started.projects[0]
+  assert.equal(saveBrief(started,saved,goal).projects[0].revision, saved.revision)
+})
