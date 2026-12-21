@@ -1,0 +1,74 @@
+import { reconcileEvidence } from '../evidence/reconcile.mjs'
+
+export const evidenceRevision = project => project.id+'-'+(project.revision+1)
+
+function priorReport(project) {
+  return project.evidence ? {...project.evidence,previous:null} : null
+}
+
+function revisionEvidence(project,sources,dispositions,asOf) {
+  const report = reconcileEvidence({
+    parcelId:project.parcel.blockLot, revision:evidenceRevision(project),
+    asOf,sources,prior:priorReport(project),dispositions,
+  })
+  return {...project,revision:project.revision+1,evidence:report}
+}
+
+function material(report) {
+  return JSON.stringify([
+    Object.values(report.sources).map(source => [source.url,source.status,source.scope,source.values,source.effectiveVersion]),
+    report.questions.map(question => [question.source,question.code,question.open]),
+  ])
+}
+
+export function saveEvidence(project, incoming, asOf = new Date().toISOString()) {
+  if (incoming.parcelId !== project.parcel.blockLot || incoming.revision !== evidenceRevision(project)) {
+    throw new Error('Parcel evidence belongs to a different project revision. Reload and try again.')
+  }
+  const prior = project.evidence
+  const sources = {...incoming.sources}
+  if (prior?.sources.rule?.effectiveVersion && !sources.rule?.effectiveVersion) sources.rule = prior.sources.rule
+  const next = revisionEvidence(project,sources,prior?.dispositions ?? [],asOf)
+  if (prior && material(next.evidence) === material(prior)) {
+    return {...project,evidence:reconcileEvidence({...prior,sources,asOf,prior:prior.previous})}
+  }
+  return next
+}
+
+export function saveDisposition(project, disposition, asOf = new Date().toISOString()) {
+  const evidence = project.evidence
+  const question = evidence?.questions.find(item => item.evidenceKey === disposition.evidenceKey)
+  if (!question?.reviewable || !disposition.reviewerRole || !disposition.rationale || disposition.expiresAt <= asOf) {
+    throw new Error('Choose a reviewable question, a reviewer role, rationale and future expiry.')
+  }
+  return revisionEvidence(project,evidence.sources,[...evidence.dispositions,disposition],asOf)
+}
+
+export function currentEvidence(project, asOf = new Date().toISOString()) {
+  const report = project.evidence
+  if (!report) return null
+  return reconcileEvidence({...report,prior:report.previous,asOf})
+}
+
+export function saveYardRule(project, rule, asOf = new Date().toISOString()) {
+  const evidence = project.evidence
+  if (!evidence) throw new Error('Load the parcel evidence before recording a controlling rule.')
+  let source
+  try { source = new URL(rule.sourceUrl) } catch { throw new Error('Enter a valid controlling source URL.') }
+  const officialSource = ['sfplanning.org','sfplanninggis.org','sf.gov','sfgov.org','codelibrary.amlegal.com']
+    .some(domain => source.hostname === domain || source.hostname.endsWith('.'+domain))
+  if (source.protocol !== 'https:' || !officialSource || !rule.sourceLabel.trim() || !rule.version.trim() ||
+      !rule.controllingText.trim() || !rule.reviewer.trim() || !rule.rationale.trim()) {
+    throw new Error('Enter an official SF source, controlling provision, version, professional role and rationale.')
+  }
+  const date = new Date(rule.effectiveDate)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(rule.effectiveDate) || !Number.isFinite(date.valueOf()) ||
+      date.toISOString().slice(0,10) !== rule.effectiveDate || rule.effectiveDate > asOf.slice(0,10)) {
+    throw new Error('Enter the effective date of the applicable rule.')
+  }
+  return revisionEvidence(project,{...evidence.sources,rule:{
+    url:rule.sourceUrl,datasetOrSection:rule.sourceLabel,scope:'reviewed rear-yard constraint',
+    status:'matched',values:[],sourceDate:null,retrievedAt:null,
+    effectiveVersion:{version:rule.version,effectiveDate:rule.effectiveDate},
+  }},evidence.dispositions,asOf)
+}

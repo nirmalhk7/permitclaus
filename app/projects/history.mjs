@@ -9,6 +9,7 @@ function snapshot(project) {
     estimates:project.options?.estimates ?? null,
     choice:project.options?.choice?.revision === project.revision ? project.options.choice.option : null,
     rule:ruleFor(project),
+    yard:project.rearYard ? {depth:project.rearYard.additionDepth,width:project.rearYard.additionWidth} : null,
   })
 }
 
@@ -34,6 +35,8 @@ function changeList(previous, next) {
   })) {
     track(label,previous.estimates?.[key],next.estimates?.[key],[key === 'conversionNet' ? 'Garage conversion' : 'Rear addition','Client choice'])
   }
+  track('Rear addition depth (in)',previous.yard?.depth,next.yard?.depth,['Rear addition','Client choice'])
+  track('Rear addition width (in)',previous.yard?.width,next.yard?.width,['Rear addition','Client choice'])
   track('Client choice',previous.choice,next.choice,['Client choice'])
   track('Controlling rule',previous.rule,next.rule,['Regulatory findings','Client choice'],
     rule => rule ? [rule.version,rule.effectiveDate].filter(Boolean).join(' · ') : null)

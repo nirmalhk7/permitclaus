@@ -12,7 +12,7 @@ export function downloadFile(content, type, name) {
 export default function ReviewPacket({project,evidence,onExport}) {
   return <section aria-label="Review packet" className="project-section">
     <h3>Review packet</h3>
-    <p>Download a printable copy of saved revision {project.revision}. Local notes and chat stay on this device.</p>
+    <p>Download a printable copy of saved revision {project.revision}. The packet includes saved project facts, source links and open questions.</p>
     <button type="button" onClick={() => {
       const createdAt = new Date().toISOString()
       const content = renderPacket(project,{createdAt,evidence})

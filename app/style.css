@@ -10,7 +10,8 @@ button:focus-visible,a:focus-visible {outline:3px solid #297965;outline-offset:3
 .skyline {width:clamp(250px,65vw,390px);display:block;margin:auto;color:var(--accent)}
 h1 span {color:var(--berry)}
 h1 {font-family:'Fraunces Variable', Georgia, serif;font-size:clamp(38px,12vw,86px);letter-spacing:-.04em;font-weight:730;margin:0 0 32px;line-height:1.12}
-form {position:relative;text-align:left;z-index:5}
+form {position:relative;text-align:left}
+form[role=search] {z-index:5}
 .bar {background:white;display:flex;align-items:center;padding:7px 8px 7px 21px;gap:14px;border:1px solid #d6dfda;border-radius:40px;box-shadow:0 3px 12px #20396214,0 1px 3px #2039620a;transition:box-shadow .2s,border-color .2s}
 .bar:hover,.bar:focus-within {box-shadow:0 5px 19px #20396220}
 .bar:focus-within {border-color:#43836d}
@@ -187,4 +188,13 @@ footer {font-size:14px;color:var(--muted);margin:12px 0}
 .revision-changes {width:100%;table-layout:fixed;border-collapse:collapse;font-size:14px;text-align:start}
 .revision-changes th,.revision-changes td {padding:4px;border-bottom:1px solid #d6dfda;text-align:start;overflow-wrap:anywhere}
 .project-card .project-check {display:flex;align-items:center;gap:8px}
-.project-card .project-check input {width:auto}
+.project-card .project-check input {flex:none;width:18px;height:18px;padding:0;accent-color:var(--accent)}
+.survey-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:8px}
+
+.project-card :is(input,select,textarea,summary):focus-visible {outline:3px solid #297965;outline-offset:2px}
+.project-card summary {cursor:pointer;padding:6px 0;font-weight:650}
+.project-options {margin-block:16px}
+@media(min-width:720px) {
+  .project-card form > .project-fields {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .project-card form > .project-fields label:has(textarea) {grid-column:1/-1}
+}

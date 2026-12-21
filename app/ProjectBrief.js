@@ -2,6 +2,10 @@ import { useEffect, useState } from 'react'
 import ExistingConditions from './ExistingConditions'
 import ProjectOptions from './ProjectOptions'
 import ReviewPacket from './ReviewPacket'
+import ProjectEvidence from './ProjectEvidence'
+import ProjectYard from './ProjectYard'
+import { measuredHouseKey, readYardInput } from './projects/yard.mjs'
+import { currentEvidence, saveDisposition, saveEvidence, saveYardRule } from './projects/evidence.mjs'
 import ProjectHistory from './ProjectHistory'
 import PilotLog from './PilotLog'
 import { recordPacket, recordScenarioReview } from './projects/history.mjs'
@@ -70,6 +74,7 @@ export default function ProjectBrief({parcel}) {
   }
 
   const scope = projectScope(parcel, goal)
+  const evidence = draft ? currentEvidence(draft) : null
   return <section id="project-brief" className="info-card project-card" aria-label="Project brief">
     <h2>Project brief</h2>
     <p>{parcel.verified ? 'Verified city parcel · Block / lot ' + parcel.block + ' / ' + parcel.lot : 'Parcel unverified · Location notes only'}</p>
@@ -115,7 +120,17 @@ export default function ProjectBrief({parcel}) {
       <ProjectOptions key={'options:'+draft.id+':'+draft.revision} project={draft} onSave={input =>
         update(current => updateProject(current, draft, project => saveOptions(project, input)), 'Comparison saved on this device.')}/>}
     {draft && <>
-      <ReviewPacket project={draft} onExport={at =>
+      {parcel.verified && <ProjectEvidence key={'evidence:'+draft.id+':'+draft.revision} project={draft} report={evidence}
+        onSave={report => update(current => updateProject(current,draft,project => saveEvidence(project,report)), 'Parcel evidence saved.')}
+        onReview={disposition => update(current => updateProject(current,draft,project => saveDisposition(project,disposition)), 'Evidence disposition saved.')}/>}
+      {projectScope(parcel,draft.goal) === 'pilot' && <ProjectYard key={'yard:'+draft.id+':'+draft.revision}
+        project={draft} evidence={evidence} onSave={input =>
+          update(current => updateProject(current,draft,project => {
+            const yard = readYardInput(input)
+            const next = saveYardRule(project,yard.rule)
+            return {...next,rearYard:{...yard,revision:next.revision,measuredHouse:measuredHouseKey(project.conditions?.facts)}}
+          }), 'Reviewed yard case saved.')}/>}
+      <ReviewPacket project={draft} evidence={evidence} onExport={at =>
         update(current => updateProject(current, draft, project => recordPacket(project,at)), 'Packet recorded in project history.')}/>
       <ProjectHistory key={'history:'+draft.id+':'+draft.revision} project={draft} onReview={review =>
         update(current => updateProject(current, draft, project => recordScenarioReview(project,review)), 'Professional review saved on this device.')}/>

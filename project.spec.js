@@ -8,7 +8,7 @@ const polygon = { type:'Polygon', coordinates:[[[-122.461,37.787],[-122.460,37.7
 test.beforeEach(async ({page}) => {
   await page.route('**/api/lot?**', async route => {
     const id = new URL(route.request().url()).searchParams.get('id')
-    const zoning = id === '0787001' ? 'P' : 'RH-1'
+    const zoning = id === '0787001' ? 'P' : 'RM-1'
     await route.fulfill({json:{
       blklot:id, block_num:id.slice(0,4), lot_num:id.slice(4), zoning_code:zoning,
       shape:polygon, data_as_of:'2026-12-01T00:00:00.000',
@@ -144,7 +144,7 @@ test('compares usable gain, keeps both options, and reopens a stale choice', asy
   await expect(conversion).toContainText('20 ft² short of goal')
 })
 
-test('downloads the frozen review packet and opens it offline for print', async ({page, context}) => {
+test('downloads the frozen review packet and opens it offline for print', async ({page, context}, testInfo) => {
   const {pathToFileURL} = require('node:url')
   await page.goto(home + residence)
   await fillBrief(page,'200')
@@ -160,9 +160,11 @@ test('downloads the frozen review packet and opens it offline for print', async 
     page.getByRole('button',{name:'Download review packet'}).click(),
   ])
   expect(download.suggestedFilename()).toMatch(/revision-2\.html$/)
+  const packetPath = testInfo.outputPath('packet.html')
+  await download.saveAs(packetPath)
   const offline = await context.newPage()
   await context.setOffline(true)
-  await offline.goto(pathToFileURL(await download.path()).href)
+  await offline.goto(pathToFileURL(packetPath).href)
   await expect(offline.getByRole('heading',{name:'San Francisco review packet'})).toBeVisible()
   await expect(offline.getByText(/measured interior conditions/)).toBeVisible()
   await expect(offline.getByText('Private intake note')).toHaveCount(0)
@@ -202,4 +204,167 @@ test('reopens a reviewed option and marks the old packet superseded after a site
   await history.getByText(/Revision 4/).click()
   await expect(history.getByRole('row',{name:/Garage net usable area/})).toContainText(/210.*180/)
   await expect(history.getByText(/Revision 3.*Superseded packet/)).toBeVisible()
+})
+
+test('checks a reviewed surveyed addition from the parcel and includes its diagram in the packet', async ({page}) => {
+  const synthetic = {
+    address:'100 Synthetic Survey Way', eas_baseid:'990000001', parcel_number:'9999001',
+    zip_code:'94134', latitude:'37.725', longitude:'-122.406', exact:true,
+  }
+  await page.route('**/api/search?**',route => route.fulfill({json:[synthetic]}))
+  await page.route('**/api/lot?**',route => route.fulfill({json:{
+    blklot:synthetic.parcel_number,block_num:'9999',lot_num:'001',zoning_code:'RH-1',shape:polygon,
+  }}))
+  await page.route('**/api/evidence?**', async route => {
+    const input = new URL(route.request().url()).searchParams
+    const source = values => ({
+      status:'matched',scope:'parcel intersection',values,datasetOrSection:'Synthetic test fixture',
+      sourceDate:'2026-12-19',retrievedAt:'2026-12-21',url:'https://data.sf.gov/d/acdm-wktn',
+    })
+    await route.fulfill({json:{
+      parcelId:synthetic.parcel_number,revision:input.get('revision'),
+      sources:{parcel:source(['RH-1']),zoning:source(['RH-1']),height:source(['40-X']),
+        special:{...source([]),status:'no-matches'},rule:{...source([]),status:'unavailable'}},
+    }})
+  })
+  await page.goto(home+'/?address=100+Synthetic+Survey+Way&id='+synthetic.eas_baseid)
+  await expect(page.getByRole('heading',{name:synthetic.address})).toBeVisible()
+  await fillBrief(page,'200')
+  await brief(page).getByRole('button',{name:'Save brief'}).click()
+  await page.getByRole('button',{name:'Load city evidence'}).click()
+  const evidence = page.getByRole('region',{name:'Project evidence'})
+  await evidence.getByText(/1 open evidence questions/).click()
+  await expect(evidence).toContainText('What is the verified effective version')
+  const yard = page.getByRole('region',{name:'Reviewed rear-yard constraint'})
+  await yard.getByText('Enter reviewed survey and rule').click()
+  await yard.getByLabel(/Survey confirms/).check()
+  await yard.getByLabel(/Verified no other structures/).check()
+  const fields = {
+    'Survey and orientation reference':'Measured fixture survey',
+    'Measured parcel width (in)':'300','Measured parcel depth (in)':'1000',
+    'House offset from left parcel edge (in)':'0','House offset from front parcel edge (in)':'50',
+    'Measured house width (in)':'300','Measured house depth (in)':'530',
+    'Addition offset from left parcel edge (in)':'40','Addition width (in)':'180','Addition depth (in)':'144',
+    'Reviewed required rear-yard depth (in)':'300','Controlling source URL':'https://sfplanning.org/zoning',
+    'Planning Code section or controlling document':'Fixture provision','Controlling text':'Synthetic limitation',
+    'Effective rule version':'2026-1','Rule effective date':'2026-01-01',
+    'Qualified reviewer role':'Architect','Applicability rationale':'Synthetic measured case',
+  }
+  for (const [label,value] of Object.entries(fields)) await yard.getByLabel(label,{exact:true}).fill(value)
+  await yard.getByRole('button',{name:'Save reviewed yard case'}).click()
+  await expect(yard.getByRole('img',{name:'Reviewed rear-yard plan'})).toBeVisible()
+  await expect(yard.getByText('24 in of overlap with the reviewed yard',{exact:true})).toBeVisible()
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button',{name:'Download review packet'}).click(),
+  ])
+  const document = await require('node:fs/promises').readFile(await download.path(),'utf8')
+  expect(document).toContain(synthetic.address)
+  expect(document).toContain('Synthetic test fixture')
+  expect(document).toContain('24 in overlap')
+  expect(document).toContain('<svg role="img"')
+})
+
+test('a delayed lot lookup cannot attach a previous project to a new parcel', async ({page}) => {
+  let release
+  const held = new Promise(resolve => { release = resolve })
+  await page.route('**/api/lot?id=1361038&details=1',async route => {
+    await held
+    await route.fulfill({json:{blklot:'1361038',block_num:'1361',lot_num:'038',zoning_code:'RH-1',shape:polygon}}).catch(() => {})
+  })
+  await page.goto(home + residence)
+  const search = page.getByRole('combobox',{name:'San Francisco address'})
+  await expect(page.getByRole('heading',{name:'100 2nd Ave'})).toBeVisible()
+  await search.fill('400 Van Ness Ave')
+  await search.press('Enter')
+  await expect(brief(page)).toContainText('0787 / 001')
+  release()
+  await expect(brief(page)).toContainText('Outside the residential pilot')
+  await expect(brief(page).getByLabel('Extra usable area (ft²)')).toHaveValue('')
+})
+
+test('keeps paid pilot references private and deletes the local log', async ({page}) => {
+  await page.goto(home + residence)
+  await fillBrief(page,'200')
+  await brief(page).getByRole('button',{name:'Save brief'}).click()
+  await page.getByText('Private pilot log',{exact:true}).click()
+  for (const job of ['order-a','order-a','order-b']) {
+    await page.getByLabel('Anonymous firm code').fill('firm-private')
+    await page.getByLabel('Anonymous job code').fill(job)
+    await page.getByLabel('Manually confirmed paid order').check()
+    await page.getByLabel('Private confirmation reference').fill('private-payment-marker')
+    await page.getByRole('button',{name:'Save pilot outcome'}).click()
+  }
+  await expect(page.getByText(/1 paying firms · 2 distinct paid orders · 1 repeat orders/)).toBeVisible()
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button',{name:'Export anonymous outcomes'}).click(),
+  ])
+  const text = await require('node:fs/promises').readFile(await download.path(),'utf8')
+  expect(text).not.toMatch(/private-payment-marker|firm-private|order-[ab]|1361038/)
+  expect(JSON.parse(text)).toHaveLength(3)
+  await page.getByRole('button',{name:'Delete pilot log',exact:true}).click()
+  await page.getByRole('button',{name:'Confirm delete pilot log'}).click()
+  await expect(page.getByText('Pilot log deleted from this device.')).toBeVisible()
+})
+
+test('a city point shape remains a point with geometry disabled', async ({page}) => {
+  await page.route('**/api/lot?id=1361038&details=1', route => route.fulfill({json:{
+    blklot:'1361038',block_num:'1361',lot_num:'038',zoning_code:'RH-1',
+    shape:{type:'Point',coordinates:[-122.4602137,37.7866256]},
+  }}))
+  await page.goto(home + residence)
+  await fillBrief(page,'200')
+  await expect(page.getByText(/Address point only · Lot boundary unavailable/)).toBeVisible()
+  await expect(brief(page)).toContainText('Geometry is unavailable')
+  await brief(page).getByRole('button',{name:'Save brief'}).click()
+  await expect(page.getByRole('region',{name:'Option comparison'})).toHaveCount(0)
+})
+
+test('keyboard disambiguates the two Montgomery addresses without carrying the local goal', async ({page}) => {
+  await page.goto(home+'/?address=100+Montgomery+St')
+  await expect(page.getByText('Select the matching parcel.')).toBeVisible()
+  const choices = page.getByRole('listbox',{name:'Address matches'})
+  await expect(choices.getByRole('option',{name:/94129/})).toBeVisible()
+  await expect(choices.getByRole('option',{name:/94104/})).toBeVisible()
+  const search = page.getByRole('combobox',{name:'San Francisco address'})
+  await search.fill('100 Montgomery St, San Francisco, CA 94129')
+  await search.press('Enter')
+  await expect(page).toHaveURL(/id=487311/)
+  await fillBrief(page,'175')
+  await brief(page).getByRole('button',{name:'Save brief'}).press('Enter')
+  await search.fill('100 Montgomery St, San Francisco, CA 94104')
+  await search.press('Enter')
+  await expect(page).toHaveURL(/id=453519/)
+  await expect(brief(page).getByLabel('Extra usable area (ft²)')).toHaveValue('')
+  await page.goBack()
+  await expect(brief(page).getByLabel('Extra usable area (ft²)')).toHaveValue('175')
+})
+
+test('315 Edna shows public-record fixture conflicts and distinguishes a timeout from an empty query', async ({page}) => {
+  const {fixtureEvidence} = await import('./fixtures/parcel-evidence/load.mjs')
+  let variant
+  await page.route('**/api/lot?**', route => route.fulfill({json:{
+    blklot:'3141007',block_num:'3141',lot_num:'007',zoning_code:'RH-1',shape:polygon,
+  }}))
+  await page.route('**/api/evidence?**', async route => {
+    const revision = new URL(route.request().url()).searchParams.get('revision')
+    await route.fulfill({json:await fixtureEvidence('3141007',{variant,revision})})
+  })
+  await page.goto(home+'/?address=315+Edna+St&id=354944')
+  await fillBrief(page,'200')
+  await brief(page).getByRole('button',{name:'Save brief'}).click()
+  const evidence = page.getByRole('region',{name:'Project evidence'})
+  await evidence.getByRole('button',{name:'Load city evidence'}).click()
+  await evidence.getByText(/Review sources and dispositions/).click()
+  await expect(evidence).toContainText('Family and Senior Housing Opportunity')
+  await expect(evidence).toContainText(/compound or multiple mapped labels/)
+  const special = evidence.getByRole('region',{name:'Mapped special-use districts'})
+  variant = 'timeout'
+  await evidence.getByRole('button',{name:'Refresh city evidence'}).click()
+  await expect(special).toContainText('Request timed out')
+  variant = 'zero'
+  await evidence.getByRole('button',{name:'Refresh city evidence'}).click()
+  await expect(special).toContainText('Query returned zero matches')
+  await expect(page.getByRole('img',{name:'Reviewed rear-yard plan'})).toHaveCount(0)
 })

@@ -98,6 +98,9 @@ export default function Home() {
             setPlace(row)
             setQuery(row.address)
             setStatus('')
+          } else if (id === null && exact.length > 1) {
+            setMatches(exact)
+            setStatus('Select the matching parcel.')
           } else {
             setStatus(noMatches)
           }

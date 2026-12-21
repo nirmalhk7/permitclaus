@@ -13,7 +13,7 @@ const layers = {
 export default function ParcelMap({place,mode,onModeChange,lot}) {
   const target = useRef(null)
   const map = useRef(null)
-  const boundary = lot?.shape
+  const boundary = ['Polygon','MultiPolygon'].includes(lot?.shape?.type) ? lot.shape : null
   const [label,setLabel] = useState('Looking up lot…')
   const [error,setError] = useState(false)
 

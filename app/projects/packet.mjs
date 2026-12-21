@@ -1,6 +1,9 @@
 import { existingUses, intendedUses, priorities, projectScope } from './brief.mjs'
 import { assessConditions, conditionFields, confidenceLevels, factSources } from './conditions.mjs'
 import { compareOptions, currentChoice, optionNames } from './options.mjs'
+import { createYardCase } from './yard.mjs'
+import { assessRearYard, compareVerification } from '../rear-yard/geometry.mjs'
+import { independentlyCheckDepth } from '../rear-yard/arithmetic.mjs'
 
 export const agencySources = [
   {id:'planning', title:'SF Planning · Homeowners', url:'https://sfplanning.org/homeowners', checked:'2026-12-21'},
@@ -43,6 +46,29 @@ function tasksFor(choice, sources, date) {
   return rows
 }
 
+function yardDiagram(project, report) {
+  const yard = createYardCase(project,report)
+  if (!yard) return ''
+  const plan = assessRearYard(yard,yard.original)
+  let verdict
+  if (plan.status === 'ready') {
+    try { verdict = compareVerification(plan,independentlyCheckDepth(plan.request)) } catch {}
+  }
+  if (!verdict) return '<h2>Rear-yard constraint</h2><p>Professional review required. Confirm the survey, current rule and independent depth check before using a diagram.</p>'
+  const rect = (box,style) => box ? '<rect x="'+box.minX+'" y="'+box.minY+'" width="'+(box.maxX-box.minX)+
+    '" height="'+(box.maxY-box.minY)+'" vector-effect="non-scaling-stroke" '+style+'/>' : ''
+  const diagram = '<svg role="img" aria-label="Plan showing the house, reviewed rear yard and proposed addition" '+
+    'style="width:min(100%,300px);max-height:70mm" viewBox="0 0 '+plan.lot.maxX+' '+plan.lot.maxY+'">'+
+    rect(plan.lot,'fill="#fff" stroke="#243c33"')+rect(plan.requiredYard,'fill="#ffd9d9"')+
+    rect(plan.remainingStrip,'fill="#d6eee0"')+rect(plan.house,'fill="#66756e"')+
+    rect(plan.overlap,'fill="#d46262"')+rect(plan.footprint,'fill="none" stroke="#174a39" stroke-width="2"')+'</svg>'
+  return '<section style="break-inside:avoid"><h2>Reviewed rear-yard depth</h2><p>'+plan.request.proposedDepthIn+
+    ' in requested · '+plan.availableIn+' in available · '+(verdict === 'overlap' ? plan.overlapIn+
+    ' in overlap' : 'Depth condition met only')+'. Partial check; other constraints require review.</p>'+diagram+
+    '<p>Front at top. Gray house, green remaining strip, pink required yard, dark outline proposed footprint.</p>'+
+    '<p>'+link(yard.rule.sourceUrl,yard.rule.sourceLabel)+' · '+html(yard.rule.version)+' · Effective '+html(yard.rule.effectiveDate)+'</p></section>'
+}
+
 export function renderPacket(project, {createdAt = new Date().toISOString(), sources = agencySources, evidence = null} = {}) {
   const {goal,parcel,revision} = project
   const caseScope = projectScope(parcel, goal)
@@ -82,7 +108,7 @@ export function renderPacket(project, {createdAt = new Date().toISOString(), sou
     (facts ? '<ul>'+facts+'</ul>' : '<p>Measurements pending.</p>')+
     '<h2>Candidate options</h2>'+options+
     '<p><strong>Preferred path</strong> '+html(choice ? optionNames[choice.option] : 'Undecided')+'</p>'+
-    '<h2>Checklist and document gaps</h2><p>Professional preparation and potential city review steps. Ask the agencies to confirm requirements for this case.</p>'+
+    yardDiagram(project,report)+'<h2>Checklist and document gaps</h2><p>Professional preparation and potential city review steps. Ask the agencies to confirm requirements for this case.</p>'+
     '<ol>'+steps+'</ol><h2>Open questions</h2><ul>'+
     assessment.questions.map(question => '<li>Architect · '+html(question)+'</li>').join('')+
     questions.map(question => '<li>Permit coordinator · '+html(question)+'</li>').join('')+
