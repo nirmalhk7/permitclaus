@@ -91,6 +91,6 @@ export default function EvidencePage() {
           onClick={() => select(place)}>{place.address} · {place.parcel_number || 'No parcel identifier'}</button>
       </li>)}
     </ul>}
-    {report && <ReviewFindings address={selected.address} report={report} onReview={review}/>}
+    {report && <ReviewFindings address={selected.address} report={report} onReview={review} sessionOnly/>}
   </main>
 }

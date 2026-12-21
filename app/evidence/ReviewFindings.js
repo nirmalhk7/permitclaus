@@ -34,13 +34,13 @@ function Source({source}) {
   </>
 }
 
-function ReviewQuestion({question, onReview}) {
+function ReviewQuestion({question, onReview, sessionOnly}) {
   return <li>
     <p><strong>{question.open ? 'Open question' : 'Professionally reviewed'}</strong> · {question.text}</p>
     {question.disposition && <p>{question.disposition.reviewerRole} · {question.disposition.rationale}
       {' · Expires '+question.disposition.expiresAt}</p>}
     {question.reviewable && <details>
-      <summary>Record professional disposition</summary>
+      <summary>{sessionOnly ? 'Record review for this session' : 'Record professional disposition'}</summary>
       <form className={styles.review} onSubmit={event => {
         event.preventDefault()
         const form = new FormData(event.currentTarget)
@@ -63,7 +63,7 @@ function ReviewQuestion({question, onReview}) {
   </li>
 }
 
-export default function ReviewFindings({address,report,onReview}) {
+export default function ReviewFindings({address,report,onReview,sessionOnly = false}) {
   let prior = report.previous
   while (prior && prior.revision !== report.ruleChange?.previousRevision) prior = prior.previous
   return <section aria-label="Evidence review">
@@ -84,7 +84,7 @@ export default function ReviewFindings({address,report,onReview}) {
             <Source source={prior.sources.rule}/>
           </details>}
           {questions.length > 0 && <ul>{questions.map(question =>
-            <ReviewQuestion key={question.code} question={question} onReview={onReview}/>
+            <ReviewQuestion key={question.code} question={question} onReview={onReview} sessionOnly={sessionOnly}/>
           )}</ul>}
         </section>
       })}
