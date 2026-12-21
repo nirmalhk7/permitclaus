@@ -1,4 +1,6 @@
 import { assessConditions } from './conditions.mjs'
+import { assessRearYard } from '../rear-yard/geometry.mjs'
+import { createYardCase } from './yard.mjs'
 
 export const optionNames = {conversion:'Attached garage conversion', addition:'One-story rear addition'}
 export const optionFields = {
@@ -33,6 +35,35 @@ export function saveOptions(project, input) {
   return {...project, revision, options:{estimates,choice}}
 }
 
+const areaFormatter = new Intl.NumberFormat('en-US', {maximumSignificantDigits: 16})
+const area = value => areaFormatter.format(value) + ' ft²'
+
+export function decisionChecks(project, evidence, options = compareOptions(project)) {
+  if (!options.length) return []
+  const [conversion, addition] = options
+  const target = project.goal.area
+  const garage = project.conditions?.facts?.garageNet
+  const checks = []
+  if (garage?.source === 'site' && garage.confidence === 'measured' && garage.value < target) {
+    const alternative = addition.gain >= target
+      ? ' The rear-addition estimate reaches the area goal at '+area(addition.gain)+'.' : ''
+    checks.push('The measured garage has '+area(garage.value)+' of net space against a '+area(target)+
+      ' goal. This conversion cannot supply the full area within that measured space.'+alternative)
+  } else if (conversion.gain !== null && addition.gain !== null && (conversion.gain >= target) !== (addition.gain >= target)) {
+    const [above, below] = conversion.gain >= target ? [conversion, addition] : [addition, conversion]
+    checks.push(above.name+' is estimated at '+area(above.gain)+' against the '+area(target)+
+      ' goal. '+below.name+' is estimated at '+area(below.gain)+'.')
+  }
+  const yard = createYardCase(project, evidence)
+  const geometry = yard && assessRearYard(yard, yard.original)
+  if (geometry?.status === 'ready' && geometry.overlapIn > 0) {
+    checks.push('The saved rear-addition rectangle overlaps the reviewed rear-yard line by '+geometry.overlapIn+
+      ' in ('+geometry.request.proposedDepthIn+' in proposed, '+geometry.availableIn+
+      ' in available). Confirm the rectangle matches the area estimate.')
+  }
+  return checks
+}
+
 export function compareOptions(project) {
   const facts = project.conditions?.facts ?? {}
   const conditions = assessConditions(facts)
@@ -43,7 +74,7 @@ export function compareOptions(project) {
   const target = project.goal.area
   const observed = key => ['historic','filing'].includes(facts[key]?.source) ? null : facts[key]?.value
   const disruption = observed('occupancy')
-  const delta = gain => gain === null ? null : Math.round((gain - target)*100)/100
+  const delta = gain => gain === null ? null : gain - target
   return [
     {
       id:'conversion', name:optionNames.conversion,

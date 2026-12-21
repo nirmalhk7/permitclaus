@@ -44,3 +44,15 @@ test('counts distinct manually confirmed jobs and exports no identifiers, refere
   assert.equal(summary.missingPairs,2)
   assert.doesNotMatch(JSON.stringify(anonymousRows(logs)),/FirmABC|Repeat|Main Street|RefA/)
 })
+
+test('same garage area with a new source and confidence has readable before and after evidence', () => {
+  const conditions = {facts:{garageNet:{value:210, source:'owner', confidence:'reported', date:'2026-12-19'}}}
+  const before = appendRevision(null,{...start,conditions},date)
+  const next = appendRevision(before,{...before,revision:2,conditions:{facts:{garageNet:{
+    value:210, source:'site', confidence:'measured', date:'2026-12-20',
+  }}}},date)
+  const evidence = next.history[1].changes.find(change => change.label === 'Garage net usable area (ft²) evidence')
+  assert.match(evidence.before, /Owner report.*2026-12-19.*Reported/)
+  assert.match(evidence.after, /Site measurement.*2026-12-20.*Measured/)
+  assert.equal(next.history[1].changes.some(change => change.label === 'Garage net usable area (ft²)'), false)
+})

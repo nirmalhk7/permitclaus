@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { assessRearYard } from '../rear-yard/geometry.mjs'
 import { createYardCase, readYardInput } from './yard.mjs'
+import { decisionChecks } from './options.mjs'
 
 const dimensions = {
   lotWidth:'300',lotDepth:'1000',houseLeft:'0',houseFront:'50',houseWidth:'300',houseDepth:'530',
@@ -23,4 +24,13 @@ test('binds surveyed input to this parcel and withholds geometry for an open ove
   const unresolved = createYardCase(saved,{...report,questions:[{source:'special',open:true}]})
   assert.equal(assessRearYard(unresolved,unresolved.original).status,'withheld')
   assert.throws(() => readYardInput({...dimensions,interior:null}),/interior/)
+})
+
+test('shows the separate surveyed overlap only while the evidence supports it', () => {
+  const saved = {...project,goal:{area:200},rearYard:readYardInput(dimensions)}
+  assert.match(decisionChecks(saved,report)[0], /overlaps the reviewed rear-yard line by 24 in/)
+  const expanded = {...saved,rearYard:{...saved.rearYard,lotDepth:1024}}
+  assert.deepEqual(decisionChecks(expanded,report), [])
+  const unresolved = {...report,questions:[{source:'special',open:true}]}
+  assert.deepEqual(decisionChecks(saved,unresolved), [])
 })
