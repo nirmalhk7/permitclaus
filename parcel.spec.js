@@ -49,12 +49,30 @@ test('mobile suggestions support keyboard selection and recovery after no matche
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(375)
 })
 
-for (const [input, parcel] of [["123 O'Farrell Street #7", '0327021'], ['100 2nd Avenue', '1361038']]) {
+for (const [input, parcel] of [["123 O'Farrell Street #7", '0327021'], ['100 2nd Avenue', '1361038'],
+  ['400 Van Ness Ave Apt 12345', '0787001'], ['400 Van Ness Ave Apt 12345-6789', '0787001'],
+  ['400 Van Ness Ave Apt 12345, San Francisco, CA 94102-6789', '0787001'],
+  ['449 Buena Vista Avenue East, San Francisco, CA 94117', '2607063']]) {
   test('matches '+input, async ({request})=>{
     const result = await request.get('http://localhost:3200/api/search',{params:{q:input}})
     expect(await result.json()).toContainEqual(expect.objectContaining({exact:true,parcel_number:parcel}))
   })
 }
+
+test('suggests the full street name when a postdirection is abbreviated', async ({request}) => {
+  const result = await request.get('http://localhost:3200/api/search',{params:{q:'449 Buena Vista Avenue E'}})
+  expect(await result.json()).toContainEqual(expect.objectContaining({address:'449 Buena Vista Ave East',parcel_number:'2607063'}))
+})
+
+test('keeps the requested map view after resolving an ambiguous shared address', async ({page}) => {
+  await page.route('**/api/lot?**', route => route.fulfill({json:{}}))
+  await page.route(/https:\/\/(basemap\.nationalmap\.gov|tile\.openstreetmap\.org)\//, route => route.abort())
+  await page.goto('http://localhost:3200/?address=100+Montgomery+St&view=streets')
+  await page.getByRole('option',{name:/94104/}).click()
+  await expect(page.getByRole('button',{name:'Streets'})).toHaveAttribute('aria-pressed','true')
+  expect(new URL(page.url()).searchParams.get('id')).toBe('453519')
+  expect(new URL(page.url()).searchParams.get('view')).toBe('streets')
+})
 
 test('shows an address point if no parcel ID exists',async ({page})=>{
   await page.goto('http://localhost:3200')
