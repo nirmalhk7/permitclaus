@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
 import PermitClaus from './PermitClaus'
+import ProjectBrief from './ProjectBrief'
+import { parcelIdentity, storageKey } from './projects/brief.mjs'
 
 const Nearby = dynamic(() => import('./Nearby'))
 const ParcelMap = dynamic(() => import('./ParcelMap'), { ssr: false })
@@ -109,12 +111,14 @@ export default function Property({place,mode,onModeChange,searchVersion}) {
     }
   }, [id,request])
 
+  const parcel = parcelIdentity(place, lot)
   return <div className="property">
     <div className="map-column">
       <ParcelMap place={place} mode={mode} onModeChange={onModeChange} lot={lot}/>
     </div>
     <div className="sidebar">
       <ParcelDetails id={id} lot={lot} onRetry={failed ? retry : null}/>
+      {lot !== undefined && <ProjectBrief key={storageKey(parcel)} parcel={parcel}/>}
       <Nearby place={place}/>
       <PermitClaus key={searchVersion} place={place} lot={lot}/>
     </div>

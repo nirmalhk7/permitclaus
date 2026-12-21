@@ -49,7 +49,7 @@ export default function Home() {
       setMode(view || 'Aerial')
       setQuery(address)
       const current = currentPlace.current
-      if (current && current.address === address && current.eas_baseid === params.get('id')) return
+      if (current && current.address === address && String(current.eas_baseid) === params.get('id')) return
       setPlace(null)
       if (address) lookup(address, true, params)
     }
@@ -92,7 +92,8 @@ export default function Home() {
         if (request.signal.aborted) return
         if (locationParams) {
           const id = locationParams.get('id')
-          const row = rows.find(item => item.exact && (!id || item.eas_baseid === id))
+          const exact = rows.filter(item => item.exact && (id === null || String(item.eas_baseid) === id))
+          const row = exact.length === 1 ? exact[0] : null
           if (row) {
             setPlace(row)
             setQuery(row.address)
@@ -102,7 +103,8 @@ export default function Home() {
           }
           return
         }
-        if (submit && (rows.length === 1 || rows[0]?.exact)) return select(rows[0])
+        const exact = rows.filter(row => row.exact)
+        if (submit && (rows.length === 1 || exact.length === 1)) return select(exact[0] || rows[0])
         setMatches(rows)
         setStatus(rows.length ? '' : noMatches)
       } catch {
@@ -159,7 +161,7 @@ export default function Home() {
         <div><h2>{place.address}</h2>San Francisco, CA {place.zip_code}</div>
         <a href={'https://sfplanninggis.org/pim?search='+encodeURIComponent(place.address)} target="_blank" rel="noreferrer">SF Planning ↗</a>
       </div>
-      <Property key={place.eas_baseid} place={place} searchVersion={searchVersion} mode={mode} onModeChange={next => {
+      <Property key={place.eas_baseid + ':' + (place.parcel_number || '')} place={place} searchVersion={searchVersion} mode={mode} onModeChange={next => {
         pushLocation(place, next)
         setMode(next)
       }}/>

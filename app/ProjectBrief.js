@@ -1,0 +1,103 @@
+import { useEffect, useState } from 'react'
+import {
+  createBrief, emptyGoal, existingUses, intendedUses, priorities, projectScope,
+  readBriefs, saveBrief, writeBriefs,
+} from './projects/brief.mjs'
+
+const guidance = {
+  outside:'Outside the residential pilot. Ask SF Planning which review applies to this zoning district.',
+  planning:'Ask SF Planning which records establish existing use and whether the intended use needs a separate review.',
+  geometry:'Geometry is unavailable. Save notes here and verify a parcel boundary before comparing work.',
+  pilot:'Investigate an attached garage conversion and a one-story rear addition for the same dwelling. City review is required to establish what can be permitted.',
+}
+
+function Choice({label, values, value, onChange}) {
+  return <label>{label}<select value={value} onChange={event => onChange(event.target.value)}>
+    {Object.entries(values).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+  </select></label>
+}
+
+export default function ProjectBrief({parcel}) {
+  const [records, setRecords] = useState(null)
+  const [draft, setDraft] = useState(null)
+  const [goal, setGoal] = useState(emptyGoal)
+  const [message, setMessage] = useState('')
+  const [dirty, setDirty] = useState(false)
+  function open(project) {
+    setDraft(project)
+    setGoal(project?.goal ?? emptyGoal)
+    setDirty(false)
+  }
+
+  useEffect(() => {
+    try {
+      const data = readBriefs(localStorage, parcel)
+      setRecords(data)
+      open(data.projects.find(project => project.id === data.active))
+    } catch {
+      setRecords({projects:[],active:null})
+      setMessage('Local briefs are unavailable on this device.')
+    }
+  }, [])
+
+  function change(key, value) {
+    setGoal(current => ({...current, [key]:value}))
+    setDirty(true)
+    setMessage('')
+  }
+
+  function update(action, success) {
+    try {
+      const current = readBriefs(localStorage, parcel)
+      const next = action(current)
+      writeBriefs(localStorage, parcel, next)
+      setRecords(next)
+      open(next.projects.find(project => project.id === next.active))
+      setMessage(success)
+    } catch (error) {
+      setMessage('Unsaved. ' + (error.name === 'Error' ? error.message : 'Local storage is unavailable. Try again.'))
+    }
+  }
+
+  const scope = projectScope(parcel, goal)
+  return <section className="info-card project-card" aria-label="Project brief">
+    <h2>Project brief</h2>
+    <p>{parcel.verified ? 'Verified city parcel · Block / lot ' + parcel.block + ' / ' + parcel.lot : 'Address point only · Parcel unverified'}</p>
+    {scope !== 'geometry' && <p>{guidance[scope]}</p>}
+    {!parcel.geometry && <p>{guidance.geometry}</p>}
+    {records && <>
+      <div className="project-actions">
+        {records.projects.length > 0 && <label>Saved briefs<select value={draft?.id || ''} onChange={event => {
+          const id = event.target.value || null
+          update(current => ({...current,active:id}), '')
+        }}>
+          <option value="">New brief</option>
+          {records.projects.map(project => <option key={project.id} value={project.id}>Brief {project.number}</option>)}
+        </select></label>}
+        {draft && <button type="button" onClick={() => { open(null); setMessage('') }}>New brief</button>}
+      </div>
+      <form onSubmit={event => {
+        event.preventDefault()
+        update(current => saveBrief(current, {...(draft || createBrief(parcel)), parcel}, goal), 'Brief saved on this device.')
+      }}>
+        <div className="project-fields">
+          <Choice label="Existing use" values={existingUses} value={goal.existingUse} onChange={value => change('existingUse',value)}/>
+          <Choice label="Intended use" values={intendedUses} value={goal.intendedUse} onChange={value => change('intendedUse',value)}/>
+          <label>Extra usable area (ft²)<input required inputMode="decimal" value={goal.area} onChange={event => change('area',event.target.value)}/></label>
+          <label>Brief notes <textarea value={goal.notes ?? ''} maxLength={1000} rows={2} onChange={event => change('notes',event.target.value)}/></label>
+          <Choice label="Priority" values={priorities} value={goal.priority} onChange={value => change('priority',value)}/>
+        </div>
+        <div className="project-actions">
+          <button type="submit">Save brief</button>
+          {draft && <button type="button" onClick={() => update(current => {
+            const previous = current.projects.find(project => project.id === draft.id)
+            if (previous?.revision !== draft.revision) throw new Error('This brief changed in another tab. Reopen it before deleting.')
+            const projects = current.projects.filter(project => project.id !== draft.id)
+            return {...current,projects,active:projects[0]?.id ?? null}
+          }, 'Brief deleted from this device.')}>Delete brief</button>}
+        </div>
+      </form>
+    </>}
+    <p role="status">{message || (dirty ? 'Unsaved changes' : draft ? 'Saved revision ' + draft.revision : '')}</p>
+  </section>
+}
