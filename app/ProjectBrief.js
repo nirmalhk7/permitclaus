@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import ExistingConditions from './ExistingConditions'
 import ProjectOptions from './ProjectOptions'
+import ReviewPacket from './ReviewPacket'
 import { saveOptions } from './projects/options.mjs'
 import { saveConditions } from './projects/conditions.mjs'
 import {
@@ -108,6 +109,7 @@ export default function ProjectBrief({parcel}) {
     {draft && projectScope(parcel, draft.goal) === 'pilot' &&
       <ProjectOptions key={draft.id+':'+draft.revision} project={draft} onSave={input =>
         update(current => updateProject(current, draft, project => saveOptions(project, input)), 'Comparison saved on this device.')}/>}
+    {draft && <ReviewPacket project={draft}/>}
     <p role="status">{message || (dirty ? 'Unsaved changes' : draft ? 'Saved revision ' + draft.revision : '')}</p>
   </section>
 }

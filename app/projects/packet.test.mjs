@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { renderPacket } from './packet.mjs'
+
+const date = '2026-12-21T12:00:00.000Z'
+const project = {
+  id:'project-1',number:1,revision:3,
+  parcel:{address:'Test <script> Avenue',easId:'301024',blockLot:'1361038',block:'1361',lot:'038',geometry:true,zoning:'RH-1'},
+  goal:{existingUse:'home',intendedUse:'same',area:200,priority:'parking',notes:'PRIVATE NOTE'},
+  options:{estimates:{conversionNet:180,additionFootprint:220},choice:{option:'conversion',revision:3,reason:'PRIVATE REASON'}},
+}
+
+test('exports the saved revision with option-specific preparation and unresolved evidence', () => {
+  const original = renderPacket(project,{createdAt:date})
+  assert.match(original,/measured interior conditions/i)
+  assert.match(original,/concurrent review/i)
+  assert.match(original,/DBI/)
+  assert.match(original,/Review overlay and controlling-rule evidence/)
+  assert.match(original,/\bRevision 3\b/)
+  assert.doesNotMatch(original,/<script>|PRIVATE|@import/)
+  const addition = renderPacket({...project,options:{...project.options,choice:{option:'addition',revision:3}}},{createdAt:date})
+  assert.match(addition,/site dimensions and proposed footprint/i)
+})
+
+test('unsupported use only exports scope and referral', () => {
+  const html = renderPacket({...project,goal:{...project.goal,existingUse:'storefront'}},{createdAt:date})
+  assert.match(html,/Scope and referral/)
+  assert.doesNotMatch(html,/180 ft²|Department of Building Inspection|candidate options/i)
+})
+
+test('stale references and missing sources remain open questions', () => {
+  const html = renderPacket(project,{createdAt:'2028-01-01T00:00:00Z', sources:[]})
+  assert.match(html,/Verify current agency guidance/)
+})

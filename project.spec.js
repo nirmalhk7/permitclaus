@@ -143,3 +143,31 @@ test('compares usable gain, keeps both options, and reopens a stale choice', asy
   await expect(addition.locator('[data-priority=true]')).toContainText('Yard use')
   await expect(conversion).toContainText('20 ft² short of goal')
 })
+
+test('downloads the frozen review packet and opens it offline for print', async ({page, context}) => {
+  const {pathToFileURL} = require('node:url')
+  await page.goto(home + residence)
+  await fillBrief(page,'200')
+  await brief(page).getByLabel('Brief notes').fill('Private intake note')
+  await brief(page).getByRole('button',{name:'Save brief'}).click()
+  const comparison = page.getByRole('region',{name:'Option comparison'})
+  await comparison.getByLabel('Estimated conversion net gain (ft²)').fill('180')
+  await comparison.getByLabel('Option to investigate').selectOption('conversion')
+  await comparison.getByLabel('Reason for this choice').fill('Private meeting note')
+  await comparison.getByRole('button',{name:'Save comparison'}).click()
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button',{name:'Download review packet'}).click(),
+  ])
+  expect(download.suggestedFilename()).toMatch(/revision-2\.html$/)
+  const offline = await context.newPage()
+  await context.setOffline(true)
+  await offline.goto(pathToFileURL(await download.path()).href)
+  await expect(offline.getByRole('heading',{name:'San Francisco review packet'})).toBeVisible()
+  await expect(offline.getByText(/measured interior conditions/)).toBeVisible()
+  await expect(offline.getByText('Private intake note')).toHaveCount(0)
+  await expect(offline.getByText('Private meeting note')).toHaveCount(0)
+  await offline.emulateMedia({media:'print'})
+  expect(await offline.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+  expect((await offline.pdf()).subarray(0,4).toString()).toBe('%PDF')
+})
