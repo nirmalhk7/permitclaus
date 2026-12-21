@@ -9,7 +9,7 @@ async function read(id,params,signal){
 }
 const endpoint=(id,params)=>'https://data.sf.gov/resource/'+id+'.json?'+new URLSearchParams(params)
 // Keep all rings, or fall back to a labeled point. Never truncate a parcel.
-function boundaryFilter(shape){
+export function boundaryFilter(shape){
   const parts=shape?.type==='Polygon'?[shape.coordinates]:
     shape?.type==='MultiPolygon'?shape.coordinates:null
   if(!Array.isArray(parts)||!parts.length) return null
@@ -37,7 +37,7 @@ function boundaryFilter(shape){
   return new URLSearchParams(filter).toString().length<=7600?filter:null
 }
 
-export async function guidance(lot,query=read,signal){
+export async function guidance(lot,query=read,signal,{includePermits=true}={}){
   const x=Number(lot.centroid_longitude),y=Number(lot.centroid_latitude)
   const point=x>=-123&&x<=-122&&y>=37&&y<=38
     ?{$where:"intersects(the_geom,'POINT("+x+' '+y+")')"}:null
@@ -60,7 +60,7 @@ export async function guidance(lot,query=read,signal){
   }
   async function layer(id,filter,fields,project){
     if(!filter) return {url:null,date:null,rows:null}
-    let url,scope
+    let url,scope,timeout=false
     const fallback=filter===boundary&&point
     const attempts=[filter,fallback||filter]
     for(const [attempt,selected] of attempts.entries()){
@@ -71,15 +71,17 @@ export async function guidance(lot,query=read,signal){
       url=endpoint(id,params)
       try{
         const rows=await enqueue(id,params,attempt)
-        return {url,scope,date:new Date().toISOString().slice(0,10),rows:rows.map(project)}
+        const retrievedAt=new Date().toISOString()
+        return {url,scope,date:retrievedAt.slice(0,10),retrievedAt,rows:rows.map(project)}
       }catch(error){
         signal?.throwIfAborted()
+        timeout ||= error.name==='TimeoutError'||[408,504].includes(error.status)
         // A timeout says nothing about whether DataSF accepts this geometry.
         if(!attempt&&fallback&&(error.name==='TimeoutError'||error.name==='TypeError'||error.status>=500))
           attempts.splice(1,0,boundary)
       }
     }
-    return {url,scope,date:null,rows:null}
+    return {url,scope,date:null,rows:null,timeout:timeout||deadline.aborted}
   }
   const [zones,height,special,permits]=await Promise.all([
     layer('3i4a-hu95',spatial,'zoning,codesectio,url',r=>({
@@ -87,7 +89,7 @@ export async function guidance(lot,query=read,signal){
     })),
     layer('h9wh-cg3m',spatial,'height',r=>r.height),
     layer('rxfc-8aap',spatial,'name,url',r=>({name:r.name,url:codeURL(r.url)})),
-    layer('i98e-djp9',permitKey,'permit_number,permit_type_definition,status,filed_date,status_date,data_as_of',
+    layer('i98e-djp9',includePermits?permitKey:null,'permit_number,permit_type_definition,status,filed_date,status_date,data_as_of',
       ({permit_number,permit_type_definition,status,filed_date,status_date,data_as_of})=>
         ({permit_number,permit_type_definition,status,filed_date,status_date,data_as_of}))
   ])
