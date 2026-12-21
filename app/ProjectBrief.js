@@ -123,13 +123,13 @@ export default function ProjectBrief({parcel}) {
       <ExistingConditions key={draft.id+':'+JSON.stringify(draft.conditions)} project={draft} onSave={(facts, review) =>
         saveProjectChange(project => saveConditions(project, facts, review), 'Existing conditions saved on this device.')}/>}
     {draft && projectScope(parcel, draft.goal) === 'pilot' &&
-      <ProjectOptions key={'options:'+draft.id+':'+draft.revision} project={draft} onSave={input =>
+      <ProjectOptions key={draft.id+':'+JSON.stringify(draft.options)} project={draft} onSave={input =>
         saveProjectChange(project => saveOptions(project, input), 'Comparison saved on this device.')}/>}
     {draft && <>
       {parcel.verified && <ProjectEvidence key={'evidence:'+draft.id} project={draft} report={evidence}
         onSave={report => saveProjectChange(project => saveEvidence(project,report), 'Parcel evidence saved.')}
         onReview={disposition => saveProjectChange(project => saveDisposition(project,disposition), 'Evidence disposition saved.')}/>}
-      {projectScope(parcel,draft.goal) === 'pilot' && <ProjectYard key={'yard:'+draft.id+':'+draft.revision}
+      {projectScope(parcel,draft.goal) === 'pilot' && <ProjectYard key={'yard:'+draft.id+':'+(draft.rearYard?.revision ?? '')}
         project={draft} evidence={evidence} onSave={input =>
           saveProjectChange(project => {
             const yard = readYardInput(input)
