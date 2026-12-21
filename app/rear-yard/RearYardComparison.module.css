@@ -1,0 +1,72 @@
+.panel {
+  background: #fff;
+  border: 1px solid #d6dfda;
+  border-radius: 18px;
+  color: #183e34;
+  overflow-wrap: anywhere;
+  padding: clamp(16px, 3vw, 30px);
+}
+
+.panel h2, .panel h3, .panel p { margin: 0; }
+.panel h2 { font-size: 1.55rem; }
+.panel h3 { font-size: 1rem; }
+.intro { color: #456057; }
+.panel .example { margin-top: 8px; font-size: .875rem; color: #674b1e; }
+
+.comparison {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  align-items: start;
+  gap: 20px;
+  margin-top: 20px;
+}
+
+.plan {
+  margin: 0;
+  padding: 12px 14px;
+  background: #f5f7f5;
+  border: 1px solid #d6dfda;
+  border-radius: 12px;
+}
+
+.plan svg { display: block; width: 100%; height: clamp(230px, 49vh, 430px); }
+.edge { text-align: center; font-size: .8rem; font-weight: 700; }
+.legend { display: grid; gap: 5px; padding: 0; margin: 12px 0 0; list-style: none; font-size: .82rem; }
+.legend li { display: flex; gap: 8px; align-items: baseline; }
+.legend span { display: inline-block; width: 16px; height: 10px; flex: none; border: 1px solid; }
+
+.lot { fill: #fff; stroke: #467863; stroke-width: 2; }
+.house { fill: #cbd5d0; stroke: #52635a; background: #cbd5d0; }
+.yard { fill: #e8e0ef; stroke: #665780; background: #e8e0ef; }
+.remaining { fill: #bfe4d9; stroke: #267662; background: #bfe4d9; }
+.original { fill: none; stroke: #70293b; stroke-width: 2; stroke-dasharray: 6 4; }
+.alternative { fill: none; stroke: #154f9a; stroke-width: 2; }
+.legend .original { border: 2px dashed #70293b; }
+.legend .alternative { border: 2px solid #154f9a; }
+.originalOverlap { fill: #d36a79; stroke: #70293b; background: #d36a79; }
+.alternativeOverlap { fill: #76a9ef; fill-opacity: .75; stroke: #154f9a; background: #76a9ef; }
+
+.results { display: grid; gap: 12px; }
+.outcome, .form, .withheld { border: 1px solid #d6dfda; padding: 12px; border-radius: 11px; }
+.outcome p, .evidence p, .withheld li { font-size: .875rem; }
+.outcome .summary { font-weight: 750; margin-top: 5px; }
+.outcome p[role="status"] { border-radius: 6px; margin-top: 8px; padding: 8px; font-weight: 750; }
+.depth-met { background: #e4f1ea; }
+.review, .overlap { background: #fbe7e9; color: #71243a; }
+.pending { background: #eef1ef; }
+.form label { display: block; margin-bottom: 4px; font-weight: 700; font-size: .85rem; }
+.form > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.form input, .form button { min-height: 40px; border-radius: 8px; padding-inline: 8px; }
+.form input { border: 1px solid #709284; width: 92px; flex: none; }
+.form input:focus-visible { outline: 3px solid #297965; outline-offset: 2px; }
+.form button { background: #12614e; color: white; font-weight: 700; }
+.withheld { margin-top: 16px; background: #fff4ee; }
+.withheld ul { margin: 8px 0 0; padding-left: 18px; }
+.evidence { margin-top: 20px; border-top: 1px solid #d6dfda; padding-top: 10px; }
+.evidence p { margin-top: 5px; }
+.evidence details { margin-bottom: 12px; }
+.evidence summary { font-weight: 700; cursor: pointer; }
+
+@media (max-width: 620px) {
+  .comparison { grid-template-columns: 1fr; }
+}
