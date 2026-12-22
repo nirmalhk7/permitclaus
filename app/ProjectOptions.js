@@ -1,11 +1,13 @@
 import { useState } from 'react'
-import { compareOptions, currentChoice, optionFields, optionNames } from './projects/options.mjs'
+import { compareOptions, currentChoice, decisionChecks, optionFields, optionNames } from './projects/options.mjs'
 
 function OptionCard({option}) {
   const ft = value => value === null ? 'Unknown' : value.toLocaleString('en-US')+' ft²'
   const delta = option.delta
+  const difference = Math.abs(delta)
+  const displayedDifference = difference < 0.01 ? 'Less than 0.01 ft²' : ft(Math.round(difference*100)/100)
   const goal = delta === null ? 'Unknown against goal' :
-    delta === 0 ? 'Meets area goal' : delta < 0 ? ft(-delta)+' short of goal' : ft(delta)+' above goal'
+    delta === 0 ? 'Meets area goal' : displayedDifference+(delta < 0 ? ' short of goal' : ' above goal')
   return <article className="project-option" aria-label={option.name}>
     <h4>{option.name}</h4>
     <dl>
@@ -20,7 +22,7 @@ function OptionCard({option}) {
   </article>
 }
 
-export default function ProjectOptions({project,onSave}) {
+export default function ProjectOptions({project,evidence,onSave}) {
   const choice = currentChoice(project)
   const [estimates,setEstimates] = useState(project.options?.estimates ?? {})
   const [decision,setDecision] = useState(null)
@@ -28,11 +30,17 @@ export default function ProjectOptions({project,onSave}) {
     ? decision : {selected:choice?.option ?? '',reason:choice?.reason ?? ''}
   const changeDecision = key => event => setDecision({...current,[key]:event.target.value,revision:project.revision})
   const options = compareOptions(project)
+  const checks = decisionChecks(project, evidence, options)
   const changeEstimate = key => event => setEstimates(current => ({...current,[key]:event.target.value}))
   return <section aria-label="Option comparison" className="project-section">
     <h3>Compare two options</h3>
     {options.length ? <>
       <p>Owner goal {project.goal.area} ft² of extra usable area. Estimates are preliminary and remain subject to measurement and city review.</p>
+      {checks.length > 0 && <section aria-label="What separates the options">
+        <h4>What separates the options</h4>
+        <ul>{checks.map(check => <li key={check}>{check}</li>)}</ul>
+        <p>Other constraints still need review before choosing a design.</p>
+      </section>}
       <div className="project-options">{options.map(option => <OptionCard key={option.id} option={option}/>)}</div>
       <form onSubmit={event => {event.preventDefault();onSave({...estimates,selected:current.selected,reason:current.reason})}}>
         <div className="project-fields">

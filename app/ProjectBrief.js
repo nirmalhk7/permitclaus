@@ -123,7 +123,7 @@ export default function ProjectBrief({parcel}) {
       <ExistingConditions key={'conditions:'+draft.id+':'+JSON.stringify(draft.conditions)} project={draft} onSave={(facts, review) =>
         saveProjectChange(project => saveConditions(project, facts, review), 'Existing conditions saved on this device.')}/>}
     {draft && projectScope(parcel, draft.goal) === 'pilot' &&
-      <ProjectOptions key={'options:'+draft.id+':'+JSON.stringify(draft.options)} project={draft} onSave={input =>
+      <ProjectOptions key={'options:'+draft.id+':'+JSON.stringify(draft.options)} project={draft} evidence={evidence} onSave={input =>
         saveProjectChange(project => saveOptions(project, input), 'Comparison saved on this device.')}/>}
     {draft && <>
       {parcel.verified && <ProjectEvidence key={'evidence:'+draft.id} project={draft} report={evidence}
