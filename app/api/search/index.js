@@ -14,14 +14,18 @@ function parseAddress(value) {
   let street = value.toUpperCase().replace(/\./g,'').replace(/’/g,"'")
     .trim().replace(/\s+/g,' ').replace(/\s*,\s*/g,',').replace(/,$/,'')
     .replace(/[ ,](?:USA?|UNITED STATES(?: OF AMERICA)?)$/, '')
-  const zip = street.match(/[ ,](\d{5})(?:-\d{4})?$/)
+  const unitMarker = /[ ,](?:APT|APARTMENT|UNIT|SUITE|STE)$/
+  let zip = street.match(/[ ,](\d{5})(?:-\d{4})?$/)
+  // A trailing number after an explicit unit marker belongs to the unit.
+  if (zip && unitMarker.test(street.slice(0,zip.index))) zip = null
   if (zip) street = street.slice(0,zip.index)
 
   street = street.replace(/[ ,](?:CA|CALIFORNIA)$/, '')
     .replace(/[ ,](?:SAN FRANCISCO|SF)$/, '')
     .replace(/(?:[ ,](?:APT|APARTMENT|UNIT|SUITE|STE) *#? *|[ ,]?# *)[A-Z0-9-]+$/, '')
     .trim()
-  const term = street.replace(/\b[A-Z]+$/, word => suffixes[word] || word)
+  const term = street.replace(/^(\S+ .+? )([A-Z]+)( (?:NORTH|SOUTH|EAST|WEST|[NSEW]))?$/,
+    (_, prefix, word, direction = '') => prefix + (suffixes[word] || word) + direction)
   return {term, zipCode:zip?.[1]}
 }
 

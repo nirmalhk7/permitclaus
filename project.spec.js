@@ -275,6 +275,48 @@ test('checks a reviewed surveyed addition from the parcel and includes its diagr
   await expect(history.getByRole('row',{name:/Measured parcel depth/})).toContainText(/1000.*1024/)
 })
 
+test('retains unsaved brief edits while parcel evidence loads', async ({page}) => {
+  let release
+  const held = new Promise(resolve => { release = resolve })
+  await page.route('**/api/evidence?**', async route => {
+    await held
+    const query = new URL(route.request().url()).searchParams
+    await route.fulfill({json:{parcelId:'1361038',revision:query.get('revision'),sources:{}}})
+  })
+  await page.goto(home + residence)
+  await fillBrief(page,'200')
+  await brief(page).getByRole('button',{name:'Save brief'}).click()
+  await page.getByRole('button',{name:'Load city evidence'}).click()
+  const area = brief(page).getByLabel('Extra usable area (ft²)')
+  await area.fill('275')
+  const footprint = page.getByRole('region',{name:'Existing conditions'}).getByLabel('House footprint width (in)',{exact:true})
+  await footprint.fill('302')
+  const estimate = page.getByLabel('Estimated conversion net gain (ft²)')
+  await estimate.fill('240')
+  release()
+
+  await expect(page.getByRole('button',{name:'Refresh city evidence'})).toBeVisible()
+  await expect(area).toHaveValue('275')
+  await expect(footprint).toHaveValue('302')
+  await expect(estimate).toHaveValue('240')
+  await brief(page).getByRole('button',{name:'Save brief'}).click()
+  await page.reload()
+  await expect(area).toHaveValue('275')
+})
+
+test('clears the evidence loading status when saving a newer brief revision', async ({page}) => {
+  await page.route('**/api/evidence?**', () => {})
+  await page.goto(home + residence)
+  await fillBrief(page,'200')
+  await brief(page).getByRole('button',{name:'Save brief'}).click()
+  const evidence = page.getByRole('region',{name:'Project evidence'})
+  await evidence.getByRole('button',{name:'Load city evidence'}).click()
+  await expect(evidence.getByRole('status')).toContainText('Retrieving official parcel evidence')
+  await brief(page).getByLabel('Extra usable area (ft²)').fill('275')
+  await brief(page).getByRole('button',{name:'Save brief'}).click()
+  await expect(evidence.getByRole('status')).toBeEmpty()
+})
+
 test('a delayed lot lookup cannot attach a previous project to a new parcel', async ({page}) => {
   let release
   const held = new Promise(resolve => { release = resolve })

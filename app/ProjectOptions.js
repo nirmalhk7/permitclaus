@@ -24,10 +24,14 @@ function OptionCard({option}) {
 
 export default function ProjectOptions({project,evidence,onSave}) {
   const choice = currentChoice(project)
-  const [input,setInput] = useState({...project.options?.estimates,selected:choice?.option ?? '',reason:choice?.reason ?? ''})
+  const [estimates,setEstimates] = useState(project.options?.estimates ?? {})
+  const [decision,setDecision] = useState(null)
+  const current = decision?.revision === project.revision
+    ? decision : {selected:choice?.option ?? '',reason:choice?.reason ?? ''}
+  const changeDecision = key => event => setDecision({...current,[key]:event.target.value,revision:project.revision})
   const options = compareOptions(project)
   const checks = decisionChecks(project, evidence, options)
-  const change = key => event => setInput(current => ({...current,[key]:event.target.value}))
+  const changeEstimate = key => event => setEstimates(current => ({...current,[key]:event.target.value}))
   return <section aria-label="Option comparison" className="project-section">
     <h3>Compare two options</h3>
     {options.length ? <>
@@ -38,15 +42,15 @@ export default function ProjectOptions({project,evidence,onSave}) {
         <p>Other constraints still need review before choosing a design.</p>
       </section>}
       <div className="project-options">{options.map(option => <OptionCard key={option.id} option={option}/>)}</div>
-      <form onSubmit={event => {event.preventDefault();onSave(input)}}>
+      <form onSubmit={event => {event.preventDefault();onSave({...estimates,selected:current.selected,reason:current.reason})}}>
         <div className="project-fields">
           {Object.entries(optionFields).map(([key,label]) =>
-            <label key={key}>{label}<input value={input[key] ?? ''} inputMode="decimal" onChange={change(key)} placeholder="Unknown"/></label>)}
-          <label>Option to investigate<select value={input.selected} onChange={change('selected')}>
+            <label key={key}>{label}<input value={estimates[key] ?? ''} inputMode="decimal" onChange={changeEstimate(key)} placeholder="Unknown"/></label>)}
+          <label>Option to investigate<select value={current.selected} onChange={changeDecision('selected')}>
             <option value="">Undecided</option>
             {Object.entries(optionNames).map(([key,label]) => <option key={key} value={key}>{label}</option>)}
           </select></label>
-          {input.selected && <label>Reason for this choice<textarea value={input.reason} onChange={change('reason')} rows={2} maxLength={500} required/></label>}
+          {current.selected && <label>Reason for this choice<textarea value={current.reason} onChange={changeDecision('reason')} rows={2} maxLength={500} required/></label>}
         </div>
         <div className="project-actions"><button type="submit">Save comparison</button></div>
       </form>

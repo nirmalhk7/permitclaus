@@ -58,19 +58,25 @@ export default function ProjectBrief({parcel}) {
     setMessage('')
   }
 
-  function update(action, success) {
+  function update(action, success, preserveGoal = false) {
     try {
       const current = readBriefs(localStorage, parcel)
       const next = action(current)
       writeBriefs(localStorage, parcel, next)
       setRecords(next)
-      open(next.projects.find(project => project.id === next.active))
+      const saved = next.projects.find(project => project.id === next.active)
+      if (preserveGoal) setDraft(saved)
+      else open(saved)
       setMessage(success)
       return true
     } catch (error) {
       setMessage('Unsaved. ' + (error.name === 'Error' ? error.message : 'Local storage is unavailable. Try again.'))
       return false
     }
+  }
+
+  function saveProjectChange(mutate, success) {
+    return update(current => updateProject(current, draft, mutate), success, true)
   }
 
   const scope = projectScope(parcel, goal)
@@ -114,28 +120,30 @@ export default function ProjectBrief({parcel}) {
       </form>
     </>}
     {draft && projectScope(parcel, draft.goal) === 'pilot' &&
-      <ExistingConditions key={'conditions:'+draft.id+':'+draft.revision} project={draft} onSave={(facts, review) =>
-        update(current => updateProject(current, draft, project => saveConditions(project, facts, review)), 'Existing conditions saved on this device.')}/>}
+      <ExistingConditions key={'conditions:'+draft.id+':'+JSON.stringify(draft.conditions)} project={draft} onSave={(facts, review) =>
+        saveProjectChange(project => saveConditions(project, facts, review), 'Existing conditions saved on this device.')}/>}
     {draft && projectScope(parcel, draft.goal) === 'pilot' &&
-      <ProjectOptions key={'options:'+draft.id+':'+draft.revision} project={draft} evidence={evidence} onSave={input =>
-        update(current => updateProject(current, draft, project => saveOptions(project, input)), 'Comparison saved on this device.')}/>}
+      <ProjectOptions key={'options:'+draft.id+':'+JSON.stringify(draft.options)} project={draft} evidence={evidence} onSave={input =>
+        saveProjectChange(project => saveOptions(project, input), 'Comparison saved on this device.')}/>}
     {draft && <>
       {parcel.verified && <ProjectEvidence key={'evidence:'+draft.id} project={draft} report={evidence}
-        onSave={report => update(current => updateProject(current,draft,project => saveEvidence(project,report)), 'Parcel evidence saved.')}
-        onReview={disposition => update(current => updateProject(current,draft,project => saveDisposition(project,disposition)), 'Evidence disposition saved.')}/>}
-      {projectScope(parcel,draft.goal) === 'pilot' && <ProjectYard key={'yard:'+draft.id+':'+draft.revision}
+        onSave={report => saveProjectChange(project => saveEvidence(project,report), 'Parcel evidence saved.')}
+        onReview={disposition => saveProjectChange(project => saveDisposition(project,disposition), 'Evidence disposition saved.')}/>}
+      {projectScope(parcel,draft.goal) === 'pilot' && <ProjectYard key={'yard:'+draft.id+':'+(draft.rearYard?.revision ?? '')}
         project={draft} evidence={evidence} onSave={input =>
-          update(current => updateProject(current,draft,project => {
+          saveProjectChange(project => {
             const yard = readYardInput(input)
             const next = saveYardRule(project,yard.rule)
             return {...next,rearYard:{...yard,revision:next.revision,measuredHouse:measuredHouseKey(project.conditions?.facts)}}
-          }), 'Reviewed yard case saved.')}/>}
+          }, 'Reviewed yard case saved.')}/>}
       <ReviewPacket project={draft} evidence={evidence} onExport={at =>
-        update(current => updateProject(current, draft, project => recordPacket(project,at)), 'Packet recorded in project history.')}/>
+        saveProjectChange(project => recordPacket(project,at), 'Packet recorded in project history.')}/>
       <ProjectHistory key={'history:'+draft.id+':'+draft.revision} project={draft} onReview={review =>
-        update(current => updateProject(current, draft, project => recordScenarioReview(project,review)), 'Professional review saved on this device.')}/>
+        saveProjectChange(project => recordScenarioReview(project,review), 'Professional review saved on this device.')}/>
       <PilotLog/>
     </>}
-    <p role="status">{message || (dirty ? 'Unsaved changes' : draft ? 'Saved revision ' + draft.revision : '')}</p>
+    <p role="status">{message || (draft && !dirty ? 'Saved revision ' + draft.revision : '')}
+      {dirty && !message.startsWith('Unsaved.') && <>{message && ' '}Unsaved changes</>}
+    </p>
   </section>
 }

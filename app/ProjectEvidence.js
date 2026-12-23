@@ -5,7 +5,10 @@ import ReviewFindings from './evidence/ReviewFindings'
 export default function ProjectEvidence({project,report,onSave,onReview}) {
   const [status,setStatus] = useState('')
   const pending = useRef(null)
-  useEffect(() => () => pending.current?.abort(), [project.revision])
+  useEffect(() => {
+    setStatus('')
+    return () => pending.current?.abort()
+  }, [project.revision])
   async function load() {
     pending.current?.abort()
     const request = new AbortController()

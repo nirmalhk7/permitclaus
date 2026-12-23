@@ -237,6 +237,17 @@ function draw(canvas, place, boundary, buildings, details) {
   return {dispose,hasTerrain,hasBuildingDetail,hasPyramid,stats}
 }
 
+async function loadBuildings(query, signal) {
+  try {
+    const response = await fetch('/api/buildings?'+query,{signal})
+    if (!response.ok) return null
+    const rows = await response.json()
+    return Array.isArray(rows) ? rows : null
+  } catch {
+    return null
+  }
+}
+
 export default function Neighborhood({place,boundary}) {
   const canvas = useRef(null)
   const [neighborhood,setNeighborhood] = useState(null)
@@ -247,14 +258,13 @@ export default function Neighborhood({place,boundary}) {
     async function load() {
       try {
         const query = new URLSearchParams({lat:place.latitude,lon:place.longitude})
-        const [response,details] = await Promise.all([
-          fetch('/api/buildings?'+query,{signal:controller.signal}),
+        const [buildings,details] = await Promise.all([
+          loadBuildings(query,controller.signal),
           loadNeighborhoodData(place,controller.signal)
         ])
-        const rows = await response.json()
         if (controller.signal.aborted) return
-        if (!response.ok && !details.profiles.length) throw new Error()
-        if (rows.length || details.profiles.length) setNeighborhood({place,buildings:rows,details})
+        if (!buildings && !details.profiles.length) throw new Error()
+        if (buildings?.length || details.profiles.length) setNeighborhood({place,buildings:buildings ?? [],details})
         else setMessage('No nearby building data. Try Aerial.')
       } catch {
         if (!controller.signal.aborted) setMessage('Building data unavailable. Try Aerial.')

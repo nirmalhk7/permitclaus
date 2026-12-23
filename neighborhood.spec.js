@@ -125,6 +125,14 @@ test.describe('ordinary blocks in the 3D parcel view', () => {
   })
 })
 
+test('renders the bundled 3D profiles when the legacy buildings request cannot connect', async ({page}) => {
+  await page.route('**/api/buildings?**', route => route.abort())
+  await page.route('**/api/lot?**', route => route.fulfill({json:{}}))
+  await page.goto('http://localhost:3200/?address=415+Mission+St&id=485980&view=3d')
+  await expect(page.getByText(/\d+ buildings/)).toBeVisible({timeout:15000})
+  await expect(page.getByRole('link',{name:/LiDAR/})).toBeVisible()
+})
+
 test('Transamerica Pyramid replaces only its own footprint and tapers to a 260 m tip', () => {
   const footprint = [[-122.4031,37.7954],[-122.4025,37.7955],[-122.4024,37.795],[-122.403,37.7949]]
   expect(model.isPyramid('SF0207032',footprint)).toBe(true)

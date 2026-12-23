@@ -6,6 +6,7 @@ import { HolidayScene, Ornament, Snow } from './Holiday'
 import Skyline from './Skyline'
 
 const views = ['Aerial', 'Streets', '3D']
+const readView = params => views.find(name => name.toLowerCase() === params.get('view')?.toLowerCase())
 const noMatches = 'No matches. Enter a San Francisco address and check the ZIP code.'
 
 function pushLocation(row, mode) {
@@ -27,12 +28,14 @@ export default function Home() {
   const pending = useRef()
   const input = useRef()
   const currentPlace = useRef(null)
+  const duplicateLinkView = useRef(null)
 
   useEffect(() => {
     currentPlace.current = place
   }, [place])
 
   function close() {
+    duplicateLinkView.current = null
     clearTimeout(pending.current?.timer)
     pending.current?.abort()
     setMatches([])
@@ -45,8 +48,7 @@ export default function Home() {
       close()
       const params = new URLSearchParams(window.location.search)
       const address = params.get('address')?.trim() || ''
-      const view = views.find(name => name.toLowerCase() === params.get('view')?.toLowerCase())
-      setMode(view || 'Aerial')
+      setMode(readView(params) || 'Aerial')
       setQuery(address)
       const current = currentPlace.current
       if (current && current.address === address && String(current.eas_baseid) === params.get('id')) return
@@ -63,8 +65,8 @@ export default function Home() {
   }, [])
 
   function select(row) {
+    const nextMode = duplicateLinkView.current || (row.eas_baseid === place?.eas_baseid ? mode : 'Aerial')
     close()
-    const nextMode = row.eas_baseid === place?.eas_baseid ? mode : 'Aerial'
     pushLocation(row, nextMode)
     setMode(nextMode)
     setPlace(row)
@@ -99,6 +101,7 @@ export default function Home() {
             setQuery(row.address)
             setStatus('')
           } else if (id === null && exact.length > 1) {
+            duplicateLinkView.current = readView(locationParams)
             setMatches(exact)
             setStatus('Select the matching parcel.')
           } else {
