@@ -237,6 +237,17 @@ function draw(canvas, place, boundary, buildings, details) {
   return {dispose,hasTerrain,hasBuildingDetail,hasPyramid,stats}
 }
 
+async function loadBuildings(query, signal) {
+  try {
+    const response = await fetch('/api/buildings?'+query,{signal})
+    if (!response.ok) return null
+    const rows = await response.json()
+    return Array.isArray(rows) ? rows : null
+  } catch {
+    return null
+  }
+}
+
 export default function Neighborhood({place,boundary}) {
   const canvas = useRef(null)
   const [neighborhood,setNeighborhood] = useState(null)
@@ -248,11 +259,7 @@ export default function Neighborhood({place,boundary}) {
       try {
         const query = new URLSearchParams({lat:place.latitude,lon:place.longitude})
         const [buildings,details] = await Promise.all([
-          fetch('/api/buildings?'+query,{signal:controller.signal}).then(async response => {
-            if (!response.ok) return null
-            const rows = await response.json()
-            return Array.isArray(rows) ? rows : null
-          }).catch(() => null),
+          loadBuildings(query,controller.signal),
           loadNeighborhoodData(place,controller.signal)
         ])
         if (controller.signal.aborted) return
