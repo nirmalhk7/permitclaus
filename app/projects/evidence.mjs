@@ -16,7 +16,10 @@ function revisionEvidence(project,sources,dispositions,asOf) {
 
 function material(report) {
   return JSON.stringify([
-    Object.values(report.sources).map(source => [source.url,source.status,source.scope,source.values,source.effectiveVersion]),
+    Object.values(report.sources).map(source => [
+      source.url,source.datasetOrSection,source.status,source.scope,source.values,
+      source.sourceDate?.slice(0,10),source.sourceDateBasis,source.effectiveVersion,
+    ]),
     report.questions.map(question => [question.source,question.code,question.open]),
   ])
 }

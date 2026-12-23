@@ -1,6 +1,33 @@
-import { conditionFields } from './conditions.mjs'
+import { conditionFields, confidenceLevels, factSources } from './conditions.mjs'
+import { surveyFields } from './yard.mjs'
 
 const ruleFor = project => project.evidence?.rule ?? project.evidence?.sources?.rule?.effectiveVersion ?? null
+
+const mapLabels = {
+  parcel:'City parcel record', zoning:'Mapped zoning', height:'Mapped height and bulk', special:'Mapped special-use districts',
+}
+const sourceStatus = {
+  matched:'Matched', 'no-matches':'No mapped matches', unavailable:'Unavailable', timeout:'Timed out', archive:'Archive',
+}
+
+function mapEvidence(report, key) {
+  const source = report?.sources?.[key]
+  if (!source) return null
+  const questions = (report.questions ?? []).filter(question => question.source === key && question.open)
+  return [
+    source.datasetOrSection,
+    sourceStatus[source.status] ?? source.status,
+    source.scope,
+    source.values?.join(', '),
+    source.sourceDate ? (source.sourceDateBasis || 'Source date')+' '+source.sourceDate.slice(0,10) : 'Source date unknown',
+    ...questions.map(question => question.text),
+  ].filter(Boolean).join(' · ')
+}
+
+function factEvidence(fact) {
+  if (!fact) return null
+  return [factSources[fact.source],fact.date,confidenceLevels[fact.confidence]].filter(Boolean).join(' · ') || null
+}
 
 function snapshot(project) {
   return structuredClone({
@@ -9,7 +36,17 @@ function snapshot(project) {
     estimates:project.options?.estimates ?? null,
     choice:project.options?.choice?.revision === project.revision ? project.options.choice.option : null,
     rule:ruleFor(project),
-    yard:project.rearYard ? {depth:project.rearYard.additionDepth,width:project.rearYard.additionWidth} : null,
+    mapEvidence:Object.fromEntries(Object.keys(mapLabels).map(key => [key,mapEvidence(project.evidence,key)])),
+    ruleSource:project.evidence?.sources?.rule ? {
+      status:project.evidence.sources.rule.status,
+      section:project.evidence.sources.rule.datasetOrSection,
+      url:project.evidence.sources.rule.url,
+    } : null,
+    yard:project.rearYard ? {
+      ...Object.fromEntries(Object.keys(surveyFields).map(key => [key,project.rearYard[key]])),
+      measurementRef:project.rearYard.measurementRef,
+      noOther:project.rearYard.noOther,
+    } : null,
   })
 }
 
@@ -27,16 +64,28 @@ function changeList(previous, next) {
   for (const [key,field] of Object.entries(conditionFields)) {
     const scopes = ['garageGross','garageNet','headroom','attachment','access','use','parking'].includes(key) ?
       ['Garage conversion','Client choice'] : ['Existing conditions','Client choice']
-    track(field.label,previous.conditions?.facts[key],next.conditions?.facts[key],scopes,
-      fact => fact?.value)
+    const before = previous.conditions?.facts[key]
+    const after = next.conditions?.facts[key]
+    track(field.label,before?.value,after?.value,scopes)
+    track(field.label+' evidence',factEvidence(before),factEvidence(after),scopes)
   }
   for (const [key,label] of Object.entries({
     conversionNet:'Conversion net estimate (ft²)',additionNet:'Addition net estimate (ft²)',additionFootprint:'Addition footprint (ft²)',
   })) {
     track(label,previous.estimates?.[key],next.estimates?.[key],[key === 'conversionNet' ? 'Garage conversion' : 'Rear addition','Client choice'])
   }
-  track('Rear addition depth (in)',previous.yard?.depth,next.yard?.depth,['Rear addition','Client choice'])
-  track('Rear addition width (in)',previous.yard?.width,next.yard?.width,['Rear addition','Client choice'])
+  const yardScopes = ['Rear addition','Client choice']
+  for (const [key,label] of Object.entries(surveyFields)) {
+    track(label,previous.yard?.[key],next.yard?.[key],yardScopes)
+  }
+  track('Survey reference',previous.yard?.measurementRef,next.yard?.measurementRef,yardScopes)
+  track('No other structures observed',previous.yard?.noOther,next.yard?.noOther,yardScopes,
+    value => value === undefined ? null : value ? 'Verified' : 'Confirmation pending')
+  track('Rear-yard rule source',previous.ruleSource,next.ruleSource,['Regulatory findings',...yardScopes],
+    source => source ? [sourceStatus[source.status] ?? source.status,source.section,source.url].filter(Boolean).join(' · ') : null)
+  for (const [key,label] of Object.entries(mapLabels)) {
+    track(label,previous.mapEvidence[key],next.mapEvidence[key],['Regulatory findings','Rear addition','Client choice'])
+  }
   track('Client choice',previous.choice,next.choice,['Client choice'])
   track('Controlling rule',previous.rule,next.rule,['Regulatory findings','Client choice'],
     rule => rule ? [rule.version,rule.effectiveDate].filter(Boolean).join(' · ') : null)
