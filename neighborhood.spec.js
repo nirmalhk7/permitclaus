@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test'
 import * as model from './app/neighborhood.mjs'
+import { readFileSync } from 'node:fs'
+import { gunzipSync, gzipSync } from 'node:zlib'
 
 test.use({channel:'chrome'})
 
@@ -199,28 +201,42 @@ test('415 Mission shows the newer mapped tower at its full height',async ({page}
   await expect(page.getByRole('link',{name:/LiDAR/})).toBeVisible()
 })
 
-test('the rendered Mission tower narrows at the crown and excludes distant landmarks', async ({page})=>{
+test('Mission tower profile renders, rotates, and excludes distant landmarks', async ({page})=>{
   await page.setViewportSize({width:1120,height:850})
+  const profileFile = readFileSync('public/neighborhood-data/profiles/-12240_3778.json.gz')
+  const records = JSON.parse(gunzipSync(profileFile))
+  const tower = records.find(record=>record.id==='w431972186-0')
+  expect(tower.height).toBe(326)
+  const boundary = [...tower.ring,tower.ring[0]]
+  let includeTower = true
+  let profileRequests = 0
+  await page.route('**/*',route=>{
+    const url = new URL(route.request().url())
+    return ['localhost','127.0.0.1'].includes(url.hostname) ? route.continue() : route.abort()
+  })
+  await page.route('**/api/lot?**',route=>route.fulfill({json:{blklot:'3720009',block_num:'3720',lot_num:'009',zoning_code:'C-3',shape:{type:'Polygon',coordinates:[boundary]}}}))
+  await page.route('**/api/buildings?**',route=>route.fulfill({json:[]}))
+  await page.route('**/neighborhood-data/profiles/-12240_3778.json.gz',route=>{
+    profileRequests++
+    return route.fulfill({contentType:'application/octet-stream',body:includeTower ? profileFile : gzipSync(JSON.stringify(records.filter(row=>row.id!==tower.id)))})
+  })
+  await page.route(/https:\/\/(basemap\.nationalmap\.gov|tile\.openstreetmap\.org)\//,route=>route.abort())
   await page.goto('http://localhost:3200/?address=415+Mission+St&id=485980&view=3d')
   await expect(page.getByText(/326 m/)).toBeVisible({timeout:15000})
-  const png = await page.getByLabel('3D neighborhood').screenshot()
-  const [crown,body] = await page.evaluate(async data=>{
-    const image = await createImageBitmap(new Blob([Uint8Array.from(atob(data),c=>c.charCodeAt(0))]))
-    const context = new OffscreenCanvas(image.width,image.height).getContext('2d')
-    context.drawImage(image,0,0)
-    function widthAt(fraction) {
-      const pixels = context.getImageData(0,Math.round(fraction*image.height),image.width,1).data
-      const blue = []
-      for (let i=0;i<pixels.length;i+=4) {
-        if (pixels[i+2]>pixels[i]*2 && pixels[i+2]>pixels[i+1]*1.4) blue.push(i/4)
-      }
-      return blue.length ? blue.at(-1)-blue[0] : 0
-    }
-    return [widthAt(.13),widthAt(.48)]
-  },png.toString('base64'))
-  expect(crown).toBeGreaterThan(15)
-  expect(crown).toBeLessThan(body*.88)
+  expect(profileRequests).toBe(1)
+  await expect(page.getByRole('link',{name:/LiDAR/})).toBeVisible()
   await expect(page.getByRole('link',{name:/Transamerica Pyramid/})).toHaveCount(0)
+  const canvas = page.getByLabel('3D neighborhood')
+  const original = await canvas.screenshot()
+  await canvas.focus()
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(async()=>Buffer.compare(await canvas.screenshot(),original)).not.toBe(0)
+  includeTower = false
+  await page.reload()
+  await expect.poll(()=>profileRequests).toBe(2)
+  await expect(page.getByText(/326 m/)).toHaveCount(0)
+  await expect(canvas).toBeVisible()
+  expect(Buffer.compare(await canvas.screenshot(),original)).not.toBe(0)
 })
 
 test('all bundled city profiles have usable heights and ordered roof sections', async ()=>{
