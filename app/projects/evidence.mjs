@@ -55,14 +55,15 @@ export function currentEvidence(project, asOf = new Date().toISOString()) {
 
 export function saveYardRule(project, rule, asOf = new Date().toISOString()) {
   const evidence = project.evidence
-  if (!evidence) throw new Error('Load the parcel evidence before recording a controlling rule.')
+  if (!evidence || evidence.parcelId !== project.parcel.blockLot || evidence.revision !== project.id+'-'+project.revision) throw new Error('Load current evidence for this parcel and project revision before recording a controlling rule.')
   let source
   try { source = new URL(rule.sourceUrl) } catch { throw new Error('Enter a valid controlling source URL.') }
-  const officialSource = ['sfplanning.org','sfplanninggis.org','sf.gov','sfgov.org','codelibrary.amlegal.com']
-    .some(domain => source.hostname === domain || source.hostname.endsWith('.'+domain))
-  if (source.protocol !== 'https:' || !officialSource || !rule.sourceLabel.trim() || !rule.version.trim() ||
+  // This exact section is the only reviewed source supported by this narrow exercise.
+  // The professional's review and rationale remain necessary; the URL does not establish applicability.
+  const reviewedSection = source.href === 'https://codelibrary.amlegal.com/codes/san_francisco/latest/sf_planning/0-0-0-18322'
+  if (!reviewedSection || !/^(?:§|section|sec\.?)\s*134$/i.test(rule.sourceLabel.trim()) || !rule.version.trim() ||
       !rule.controllingText.trim() || !rule.reviewer.trim() || !rule.rationale.trim()) {
-    throw new Error('Enter an official SF source, controlling provision, version, professional role and rationale.')
+    throw new Error('Provide the reviewed SF Planning Code § 134 source, version, text, professional role and applicability rationale.')
   }
   const date = new Date(rule.effectiveDate)
   if (!/^\d{4}-\d{2}-\d{2}$/.test(rule.effectiveDate) || !Number.isFinite(date.valueOf()) ||

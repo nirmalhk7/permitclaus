@@ -246,8 +246,8 @@ test('checks a reviewed surveyed addition from the parcel and includes its diagr
     'House offset from left parcel edge (in)':'0','House offset from front parcel edge (in)':'50',
     'Measured house width (in)':'300','Measured house depth (in)':'530',
     'Addition offset from left parcel edge (in)':'40','Addition width (in)':'180','Addition depth (in)':'144',
-    'Reviewed required rear-yard depth (in)':'300','Controlling source URL':'https://sfplanning.org/zoning',
-    'Planning Code section or controlling document':'Fixture provision','Controlling text':'Synthetic limitation',
+    'Reviewed required rear-yard depth (in)':'300','Controlling source URL':'https://codelibrary.amlegal.com/codes/san_francisco/latest/sf_planning/0-0-0-18322',
+    'Planning Code section or controlling document':'§ 134','Controlling text':'Synthetic limitation',
     'Effective rule version':'2026-1','Rule effective date':'2026-01-01',
     'Qualified reviewer role':'Architect','Applicability rationale':'Synthetic measured case',
   }
@@ -256,6 +256,7 @@ test('checks a reviewed surveyed addition from the parcel and includes its diagr
   await expect(yard.getByRole('img',{name:'Reviewed rear-yard plan'})).toBeVisible()
   const nextDecision = page.getByRole('region',{name:'Next evidence decision'})
   await expect(nextDecision).toContainText('120 in available')
+  await expect(nextDecision).toContainText('Measured fixture survey')
   await nextDecision.getByLabel('Survey available-depth range minimum (in)').fill('119')
   await nextDecision.getByLabel('Maximum (in)').fill('150')
   await expect(nextDecision).toContainText('range crosses')
@@ -272,6 +273,7 @@ test('checks a reviewed surveyed addition from the parcel and includes its diagr
   expect(document).toContain('Synthetic test fixture')
   expect(document).toContain('24 in overlap')
   expect(document).toContain('Next evidence decision')
+  expect(document).toContain('Measured fixture survey')
   expect(document).toContain('fees and timing remain unknown')
   expect(document).toContain('<svg role="img"')
   await yard.getByText('Edit reviewed survey and rule').click()

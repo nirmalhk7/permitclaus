@@ -10,7 +10,7 @@ const report = {parcelId:'1',pilot:'residential-pilot',revision:'a-5',questions:
 test('bounds and independent check remain partial and revision bound', () => {
   for (const [depth, fragment] of [[119,'depth condition met only'],[120,'depth condition met only'],[121,'1 in overlap']]) {
     const result = nextEvidence({...project,rearYard:{...project.rearYard,additionDepth:depth}},report,{min:119,max:121})
-    assert.match(result.dependency,new RegExp(fragment)); assert.match(result.fact,depth === 119 ? /does not cross/ : /range crosses/); assert.equal(result.revision,5)
+    assert.match(result.dependency,new RegExp(fragment)); assert.match(result.fact,depth === 119 ? /does not cross/ : /range crosses/); assert.equal(result.revision,5); assert.match(result.source,/fixture survey/); assert.doesNotMatch(result.source,/undefined/)
   }
   assert.match(nextEvidence({...project,revision:6},report).fact,/No survey uncertainty range/)
 })

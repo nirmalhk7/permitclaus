@@ -31,7 +31,7 @@ export function nextEvidence(project, evidence, range = null) {
   const validRange = integers && range.min >= 0 && range.min <= range.max
   const crossing = validRange && range.min < plan.request.proposedDepthIn && range.max >= plan.request.proposedDepthIn
   const rangeNote = crossing ? ' The entered available-depth range crosses the proposed depth.' : validRange ? ' The entered range does not cross the proposed depth; it still requires professional confirmation.' : ' No survey uncertainty range has been recorded.'
-  return {...base, source:yard.rule.sourceLabel+' · '+yard.rule.effectiveDate+' · '+yard.measurementRef,
+  return {...base, source:yard.rule.sourceLabel+' · '+yard.rule.effectiveDate+' · '+yard.site.measurementRef,
     fact:'Confirm the survey uncertainty around '+plan.availableIn+' in available and '+plan.request.proposedDepthIn+' in proposed. A range crossing the reviewed line could change the option comparison.'+rangeNote,
     dependency:'Addition depth: '+(verdict === 'overlap' ? plan.overlapIn+' in overlap' : 'depth condition met only')+'; other controls remain unverified', status:'open'}
 }
