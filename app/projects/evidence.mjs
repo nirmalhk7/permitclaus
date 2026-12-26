@@ -58,11 +58,9 @@ export function currentEvidence(project, asOf = new Date().toISOString()) {
 export function saveYardRule(project, rule, asOf = new Date().toISOString()) {
   const evidence = project.evidence
   if (!evidence || evidence.parcelId !== project.parcel.blockLot || evidence.revision !== project.id+'-'+project.revision) throw new Error('Load current evidence for this parcel and project revision before recording a controlling rule.')
-  let source
-  try { source = new URL(rule.sourceUrl) } catch { throw new Error('Enter a valid controlling source URL.') }
   // This exact section is the only reviewed source supported by this narrow exercise.
   // The professional's review and rationale remain necessary; the URL does not establish applicability.
-  const reviewedSection = supportedRule(source.href,rule.sourceLabel)
+  const reviewedSection = supportedRule(rule.sourceUrl,rule.sourceLabel)
   if (!reviewedSection || !/^(?:§|section|sec\.?)\s*134$/i.test(rule.sourceLabel.trim()) || !rule.version.trim() ||
       !rule.controllingText.trim() || !rule.reviewer.trim() || !rule.rationale.trim()) {
     throw new Error('Provide the reviewed SF Planning Code § 134 source, version, text, professional role and applicability rationale.')

@@ -246,7 +246,7 @@ test('checks a reviewed surveyed addition from the parcel and includes its diagr
     'House offset from left parcel edge (in)':'0','House offset from front parcel edge (in)':'50',
     'Measured house width (in)':'300','Measured house depth (in)':'530',
     'Addition offset from left parcel edge (in)':'40','Addition width (in)':'180','Addition depth (in)':'144',
-    'Reviewed required rear-yard depth (in)':'300','Controlling source URL':'https://codelibrary.amlegal.com/codes/san_francisco/latest/sf_planning/0-0-0-18322',
+    'Reviewed required rear-yard depth (in)':'300','Controlling source URL':'https://codelibrary.amlegal.com:443/codes/san_francisco/latest/sf_planning/0-0-0-18322',
     'Planning Code section or controlling document':'§ 134','Controlling text':'Synthetic limitation',
     'Effective rule version':'2026-1','Rule effective date':'2026-01-01',
     'Qualified reviewer role':'Architect','Applicability rationale':'Synthetic measured case',

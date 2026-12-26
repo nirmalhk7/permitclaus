@@ -43,3 +43,9 @@ test('legacy out-of-jurisdiction rule is retained but never produces a yard resu
   assert.equal(assessRearYard(yard,yard.original).status,'withheld')
   assert.equal(saved.rearYard.rule.sourceUrl,chicago)
 })
+
+test('equivalent default HTTPS port remains valid through yard evaluation', () => {
+  const input = readYardInput({...dimensions,sourceUrl:dimensions.sourceUrl.replace('amlegal.com/','amlegal.com:443/')})
+  const caseData = createYardCase({...project,rearYard:input},report)
+  assert.equal(assessRearYard(caseData,caseData.original).overlapIn,24)
+})

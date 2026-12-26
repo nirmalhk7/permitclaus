@@ -38,3 +38,14 @@ test('unsupported legacy rule remains stored but current evidence withholds it',
   assert.equal(observed.sources.rule.url,null)
   assert.equal(legacy.evidence.sources.rule.url,chicago)
 })
+
+test('canonical default port and unversioned official guidance retain their distinct roles', () => {
+  const port = sourceUrl.replace('amlegal.com/','amlegal.com:443/')
+  const saved = saveYardRule(project,{...rule,sourceUrl:port},date)
+  assert.equal(currentEvidence(saved,date).sources.rule.url,port)
+  const guidance = {url:'https://sfplanning.org/zoning',datasetOrSection:'Zoning guidance',status:'matched',scope:'general guidance',values:[],effectiveVersion:null}
+  const observed = currentEvidence({...project,evidence:{...project.evidence,sources:{rule:guidance}}},date)
+  assert.equal(observed.sources.rule.url,guidance.url)
+  assert.equal(observed.sources.rule.datasetOrSection,'Zoning guidance')
+  assert.ok(observed.questions.some(question => question.code === 'unverified-rule'))
+})

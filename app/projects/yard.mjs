@@ -42,7 +42,7 @@ export function createYardCase(project,evidence) {
   const zoning = report?.sources.zoning?.values ?? []
   const ready = report?.pilot === 'residential-pilot' && report.questions.every(question => !question.open)
   const rule = report?.sources.rule?.effectiveVersion
-  const matchesRule = supportedRule(yard.rule.sourceUrl,yard.rule.sourceLabel) && rule?.version === yard.rule.version && rule?.effectiveDate === yard.rule.effectiveDate && report?.sources.rule?.url === yard.rule.sourceUrl
+  const matchesRule = supportedRule(yard.rule.sourceUrl,yard.rule.sourceLabel) && rule?.version === yard.rule.version && rule?.effectiveDate === yard.rule.effectiveDate && supportedRule(report?.sources.rule?.url,report?.sources.rule?.datasetOrSection)
   const staleHouse = yard.measuredHouse !== undefined && yard.measuredHouse !== measuredHouseKey(project.conditions?.facts)
   const front = [[0,0],[yard.lotWidth,0]]
   const rear = [[0,yard.lotDepth],[yard.lotWidth,yard.lotDepth]]

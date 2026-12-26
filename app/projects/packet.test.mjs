@@ -41,3 +41,12 @@ test('packet does not link an unsupported legacy jurisdiction as controlling evi
   assert.match(packet,/Unverified legacy rule/)
   assert.equal(report.sources.rule.url,chicago)
 })
+
+test('unversioned public guidance remains visible without becoming a controlling rule', () => {
+  const guidance = {url:'https://sfplanning.org/zoning',datasetOrSection:'Zoning guidance',status:'matched',scope:'general guidance',values:[],effectiveVersion:null}
+  const report = {parcelId:project.parcel.blockLot,revision:'project-1-3',pilot:'residential-pilot',questions:[],sources:{rule:guidance}}
+  const packet = renderPacket(project,{createdAt:date,evidence:report})
+  assert.match(packet,/href="https:\/\/sfplanning.org\/zoning"/)
+  assert.match(packet,/Zoning guidance/)
+  assert.doesNotMatch(packet,/Unverified legacy rule/)
+})
