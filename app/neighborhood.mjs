@@ -4,20 +4,23 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 export const blockSize = 100
 export const gridScale = 10000
 
-export function sampleGrid(heights, x, y) {
+export function sampleGrid(heightAt, x, y) {
   if (Math.abs(x - Math.round(x)) < 1e-7) x = Math.round(x)
   if (Math.abs(y - Math.round(y)) < 1e-7) y = Math.round(y)
   const left = Math.floor(x)
   const bottom = Math.floor(y)
   const right = Math.ceil(x)
   const top = Math.ceil(y)
-  const corners = [[left,bottom],[right,bottom],[left,top],[right,top]]
-  const values = corners.map(([column,row])=>heights.get(column+','+row))
-  if (!values.every(Number.isFinite)) return null
+  const southwest = heightAt(left,bottom)
+  const southeast = heightAt(right,bottom)
+  const northwest = heightAt(left,top)
+  const northeast = heightAt(right,top)
+  if (!Number.isFinite(southwest) || !Number.isFinite(southeast) ||
+      !Number.isFinite(northwest) || !Number.isFinite(northeast)) return null
   const east = x - left
   const north = y - bottom
-  return (values[0]*(1-east) + values[1]*east)*(1-north)
-    + (values[2]*(1-east) + values[3]*east)*north
+  return (southwest*(1-east) + southeast*east)*(1-north)
+    + (northwest*(1-east) + northeast*east)*north
 }
 
 export function ringBounds(ring) {
@@ -43,6 +46,47 @@ function inside([x,z], ring) {
 
 function overlaps([a,b,c,d],[e,f,g,h]) {
   return a < g && c > e && b < h && d > f
+}
+
+// Local-meter cells prune candidates before the exact overlap and coverage tests.
+export function indexBuildingFeatures(features) {
+  if (features.length <= 32) return () => features
+
+  const cells = new Map()
+  const unindexed = []
+
+  function cellsForBounds(bounds) {
+    const [west,south,east,north] = bounds.map(value=>Math.floor(value/30))
+    if (![west,south,east,north].every(Number.isSafeInteger) ||
+        west > east || south > north || (east-west+1)*(north-south+1) > 256) return null
+    const keys = []
+    for (let x=west; x<=east; x++) {
+      for (let z=south; z<=north; z++) keys.push(x+','+z)
+    }
+    return keys
+  }
+
+  features.forEach((feature,index)=>{
+    const keys = cellsForBounds(feature.bounds ?? ringBounds(feature.ring))
+    if (!keys) {
+      unindexed.push(index)
+      return
+    }
+    for (const key of keys) {
+      if (!cells.has(key)) cells.set(key,[])
+      cells.get(key).push(index)
+    }
+  })
+  return bounds=>{
+    const keys = cellsForBounds(bounds)
+    if (!keys) return features
+    const candidates = new Set(unindexed)
+    for (const key of keys) {
+      for (const index of cells.get(key) ?? []) candidates.add(index)
+    }
+    // Multi-part buildings keep source order, even if parts span different cells.
+    return [...candidates].sort((a,b)=>a-b).map(index=>features[index])
+  }
 }
 
 function rectangle(ring) {
