@@ -2,6 +2,7 @@ import { existingUses, intendedUses, priorities, projectScope } from './brief.mj
 import { assessConditions, conditionFields, confidenceLevels, factSources } from './conditions.mjs'
 import { compareOptions, currentChoice, optionNames } from './options.mjs'
 import { createYardCase } from './yard.mjs'
+import { nextEvidence } from './next-evidence.mjs'
 import { assessRearYard, compareVerification } from '../rear-yard/geometry.mjs'
 import { independentlyCheckDepth } from '../rear-yard/arithmetic.mjs'
 
@@ -89,6 +90,7 @@ export function renderPacket(project, {createdAt = new Date().toISOString(), sou
   const options = compareOptions(project).map(option => '<article><h3>'+html(option.name)+'</h3><p>Estimated net gain '+
     html(ft(option.gain))+' · Added footprint '+html(ft(option.footprint))+'</p><p>'+html(option.yard)+
     '</p><p>'+html(option.evidence)+'</p><p>'+html(option.question)+' <strong>'+html(option.reviewer)+'</strong></p></article>').join('')
+  const next = nextEvidence(project,report)
   const steps = tasksFor(choice,sources,createdAt).map(task => '<li><strong>'+html(task.agency)+'</strong> · Open'+
     '<dl><dt>Trigger</dt><dd>'+html(task.trigger)+'</dd><dt>Responsible role</dt><dd>'+html(task.owner)+
     '</dd><dt>Document or action</dt><dd>'+html(task.document)+'</dd><dt>Evidence</dt><dd>'+html(task.evidence)+'</dd></dl></li>').join('')
@@ -108,7 +110,7 @@ export function renderPacket(project, {createdAt = new Date().toISOString(), sou
     (facts ? '<ul>'+facts+'</ul>' : '<p>Measurements pending.</p>')+
     '<h2>Candidate options</h2>'+options+
     '<p><strong>Preferred path</strong> '+html(choice ? optionNames[choice.option] : 'Undecided')+'</p>'+
-    yardDiagram(project,report)+'<h2>Checklist and document gaps</h2><p>Professional preparation and potential city review steps. Ask the agencies to confirm requirements for this case.</p>'+
+    yardDiagram(project,report)+'<h2>Next evidence decision</h2><p>'+html(next.fact)+'</p><p>Responsible: '+html(next.role)+' · Source: '+html(next.source)+' · Dependency: '+html(next.dependency)+'</p><p>Review route, fees and timing remain unknown until the agencies confirm the scope.</p><h2>Checklist and document gaps</h2><p>Professional preparation and potential city review steps. Ask the agencies to confirm requirements for this case.</p>'+
     '<ol>'+steps+'</ol><h2>Open questions</h2><ul>'+
     assessment.questions.map(question => '<li>Architect · '+html(question)+'</li>').join('')+
     questions.map(question => '<li>Permit coordinator · '+html(question)+'</li>').join('')+

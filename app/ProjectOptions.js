@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { nextEvidence } from './projects/next-evidence.mjs'
 import { compareOptions, currentChoice, decisionChecks, optionFields, optionNames } from './projects/options.mjs'
 
 function OptionCard({option}) {
@@ -27,10 +28,14 @@ export default function ProjectOptions({project,evidence,onSave}) {
   const [input,setInput] = useState({...project.options?.estimates,selected:choice?.option ?? '',reason:choice?.reason ?? ''})
   const options = compareOptions(project)
   const checks = decisionChecks(project, evidence, options)
+  const [range,setRange] = useState({min:'',max:''})
+  const rangeValues = range.min !== '' && range.max !== '' ? {min:Number(range.min),max:Number(range.max)} : null
+  const next = nextEvidence(project, evidence, rangeValues)
   const change = key => event => setInput(current => ({...current,[key]:event.target.value}))
   return <section aria-label="Option comparison" className="project-section">
     <h3>Compare two options</h3>
     {options.length ? <>
+      <section aria-label="Next evidence decision"><h4>Next evidence decision · revision {next.revision}</h4><p>{next.fact}</p><p>Responsible: {next.role}. Source: {next.source}. Depends on: {next.dependency}.</p><label>Survey available-depth range minimum (in)<input type="number" min="0" step="1" value={range.min} onChange={event => setRange(current => ({...current,min:event.target.value}))}/></label><label>Maximum (in)<input type="number" min="0" step="1" value={range.max} onChange={event => setRange(current => ({...current,max:event.target.value}))}/></label><p>Range is temporary and not included in the downloaded packet. Review prompt only; city approval and review route remain unconfirmed.</p></section>
       <p>Owner goal {project.goal.area} ft² of extra usable area. Estimates are preliminary and remain subject to measurement and city review.</p>
       {checks.length > 0 && <section aria-label="What separates the options">
         <h4>What separates the options</h4>
