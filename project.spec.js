@@ -276,13 +276,33 @@ test('checks a reviewed surveyed addition from the parcel and includes its diagr
   expect(document).toContain('Measured fixture survey')
   expect(document).toContain('fees and timing remain unknown')
   expect(document).toContain('<svg role="img"')
+  const comparison = page.getByRole('region',{name:'Option comparison'})
+  await comparison.getByLabel('Estimated addition net gain (ft²)').fill('190')
+  await comparison.getByRole('button',{name:'Save comparison'}).click()
+  await evidence.getByRole('button',{name:'Refresh city evidence'}).click()
+  await expect(page.getByRole('status').filter({hasText:'evidence'})).toBeVisible()
   await yard.getByText('Edit reviewed survey and rule').click()
   await yard.getByLabel('Measured parcel depth (in)').fill('1024')
   await yard.getByRole('button',{name:'Save reviewed yard case'}).click()
   await expect(checks).toHaveCount(0)
   const history = page.getByRole('region',{name:'Project history'})
-  await history.getByText(/Revision 4/).click()
+  await history.getByText(/Revision 5/).click()
   await expect(history.getByRole('row',{name:/Measured parcel depth/})).toContainText(/1000.*1024/)
+  const legacyUrl = 'https://codelibrary.amlegal.com/codes/chicago/latest/chicago_il/0-0-0-18322'
+  await page.evaluate((url) => {
+    const key = Object.keys(localStorage).find(item => item.startsWith('permitclaus:briefs:v1:'))
+    const records = JSON.parse(localStorage.getItem(key))
+    const active = records.projects.find(item => item.id === records.active)
+    active.rearYard.rule.sourceUrl = url
+    active.evidence.sources.rule.url = url
+    localStorage.setItem(key,JSON.stringify(records))
+  },legacyUrl)
+  await page.reload()
+  await expect(page.getByText('24 in of overlap with the reviewed yard',{exact:true})).toHaveCount(0)
+  const [legacyDownload] = await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Download review packet'}).click()])
+  const legacyPacket = await require('node:fs/promises').readFile(await legacyDownload.path(),'utf8')
+  expect(legacyPacket).not.toContain(legacyUrl)
+  expect(legacyPacket).toContain('Unverified legacy rule')
 })
 
 test('clears pending evidence status when a newer brief supersedes it', async ({page}) => {

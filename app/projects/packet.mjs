@@ -1,6 +1,7 @@
 import { existingUses, intendedUses, priorities, projectScope } from './brief.mjs'
 import { assessConditions, conditionFields, confidenceLevels, factSources } from './conditions.mjs'
 import { compareOptions, currentChoice, optionNames } from './options.mjs'
+import { safeRuleEvidence } from './reviewed-rule.mjs'
 import { createYardCase } from './yard.mjs'
 import { nextEvidence } from './next-evidence.mjs'
 import { assessRearYard, compareVerification } from '../rear-yard/geometry.mjs'
@@ -75,7 +76,7 @@ export function renderPacket(project, {createdAt = new Date().toISOString(), sou
   const caseScope = projectScope(parcel, goal)
   const assessment = assessConditions(project.conditions?.facts)
   const choice = currentChoice(project)
-  const report = evidence?.parcelId === parcel.blockLot ? evidence : null
+  const report = evidence?.parcelId === parcel.blockLot ? safeRuleEvidence(evidence) : null
   const pilot = caseScope === 'pilot' && !assessment.manual && report?.pilot !== 'outside-pilot'
   const questions = report ? report.questions.filter(question => question.open).map(question => question.text) :
     ['Review overlay and controlling-rule evidence for this parcel. City evidence is unavailable in this packet.']

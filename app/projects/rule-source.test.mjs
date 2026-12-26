@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { saveYardRule } from './evidence.mjs'
+import { saveEvidence, currentEvidence, saveYardRule } from './evidence.mjs'
 const sourceUrl = 'https://codelibrary.amlegal.com/codes/san_francisco/latest/sf_planning/0-0-0-18322'
 const rule = {sourceUrl,sourceLabel:'§ 134',version:'2026-1',effectiveDate:'2026-01-01',controllingText:'reviewer supplied text',reviewer:'Architect',rationale:'reviewed applicability'}
 const project = {id:'a',revision:2,parcel:{blockLot:'1'},evidence:{parcelId:'1',revision:'a-2',sources:{},dispositions:[]}}
@@ -16,4 +16,25 @@ test('requires operative version, date and same parcel and revision', () => {
   const result = saveYardRule(project,rule,date)
   assert.equal(result.evidence.sources.rule.url,sourceUrl)
   assert.deepEqual(result.evidence.sources.rule.effectiveVersion,{version:'2026-1',effectiveDate:'2026-01-01'})
+})
+
+test('explicit unchanged refresh rebinds to the active revision without changing the project revision', () => {
+  const before = saveYardRule(project,rule,date)
+  const edited = {...before,revision:before.revision+1}
+  assert.throws(() => saveYardRule(edited,rule,date),/current evidence/)
+  const refreshed = saveEvidence(edited,{parcelId:'1',revision:'a-'+(edited.revision+1),sources:before.evidence.sources},date)
+  assert.equal(refreshed.revision,edited.revision)
+  assert.equal(refreshed.evidence.revision,'a-'+edited.revision)
+  assert.doesNotThrow(() => saveYardRule(refreshed,rule,date))
+  assert.throws(() => saveEvidence(edited,{parcelId:'2',revision:'a-'+(edited.revision+1),sources:before.evidence.sources},date),/different project revision/)
+  assert.throws(() => saveEvidence(edited,{parcelId:'1',revision:'a-1',sources:before.evidence.sources},date),/different project revision/)
+})
+test('unsupported legacy rule remains stored but current evidence withholds it', () => {
+  const chicago = 'https://codelibrary.amlegal.com/codes/chicago/latest/chicago_il/0-0-0-18322'
+  const legacy = saveYardRule(project,rule,date)
+  legacy.evidence.sources.rule.url = chicago
+  const observed = currentEvidence(legacy,date)
+  assert.equal(observed.sources.rule.status,'unavailable')
+  assert.equal(observed.sources.rule.url,null)
+  assert.equal(legacy.evidence.sources.rule.url,chicago)
 })

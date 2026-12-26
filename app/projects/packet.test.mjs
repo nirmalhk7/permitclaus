@@ -32,3 +32,12 @@ test('stale references and missing sources remain open questions', () => {
   const html = renderPacket(project,{createdAt:'2028-01-01T00:00:00Z', sources:[]})
   assert.match(html,/Verify current agency guidance/)
 })
+
+test('packet does not link an unsupported legacy jurisdiction as controlling evidence', () => {
+  const chicago = 'https://codelibrary.amlegal.com/codes/chicago/latest/chicago_il/0-0-0-18322'
+  const report = {parcelId:project.parcel.blockLot,revision:'project-1-3',pilot:'residential-pilot',questions:[],sources:{rule:{url:chicago,datasetOrSection:'§ 134',status:'matched',scope:'reviewed',values:[],effectiveVersion:{version:'1',effectiveDate:'2026-01-01'}}}}
+  const packet = renderPacket(project,{createdAt:date,evidence:report})
+  assert.doesNotMatch(packet,/codes\/chicago/)
+  assert.match(packet,/Unverified legacy rule/)
+  assert.equal(report.sources.rule.url,chicago)
+})

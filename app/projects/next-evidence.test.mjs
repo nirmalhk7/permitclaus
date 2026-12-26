@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import { nextEvidence } from './next-evidence.mjs'
 import { readYardInput } from './yard.mjs'
 
-const values = {lotWidth:'300',lotDepth:'1000',houseLeft:'0',houseFront:'50',houseWidth:'300',houseDepth:'580',additionLeft:'40',additionWidth:'180',additionDepth:'120',requiredYardIn:'250',noOther:'on',interior:'on',measurementRef:'fixture survey',sourceUrl:'https://sfplanning.org/zoning',sourceLabel:'fixture provision',controllingText:'fixture',version:'1',effectiveDate:'2026-01-01',reviewer:'Architect',rationale:'fixture'}
+const values = {lotWidth:'300',lotDepth:'1000',houseLeft:'0',houseFront:'50',houseWidth:'300',houseDepth:'580',additionLeft:'40',additionWidth:'180',additionDepth:'120',requiredYardIn:'250',noOther:'on',interior:'on',measurementRef:'fixture survey',sourceUrl:'https://codelibrary.amlegal.com/codes/san_francisco/latest/sf_planning/0-0-0-18322',sourceLabel:'§ 134',controllingText:'fixture',version:'1',effectiveDate:'2026-01-01',reviewer:'Architect',rationale:'fixture'}
 const project = {id:'a',revision:5,parcel:{blockLot:'1',geometry:true},rearYard:readYardInput(values)}
-const report = {parcelId:'1',pilot:'residential-pilot',revision:'a-5',questions:[],sources:{zoning:{values:['RH-1']},rule:{effectiveVersion:{version:'1',effectiveDate:'2026-01-01'}}}}
+const report = {parcelId:'1',pilot:'residential-pilot',revision:'a-5',questions:[],sources:{zoning:{values:['RH-1']},rule:{url:'https://codelibrary.amlegal.com/codes/san_francisco/latest/sf_planning/0-0-0-18322',datasetOrSection:'§ 134',effectiveVersion:{version:'1',effectiveDate:'2026-01-01'}}}}
 
 test('bounds and independent check remain partial and revision bound', () => {
   for (const [depth, fragment] of [[119,'depth condition met only'],[120,'depth condition met only'],[121,'1 in overlap']]) {

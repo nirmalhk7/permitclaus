@@ -1,3 +1,4 @@
+import { supportedRule, safeRuleEvidence } from './reviewed-rule.mjs'
 import { maxMeasuredIn } from '../rear-yard/geometry.mjs'
 
 export const surveyFields = {
@@ -37,11 +38,11 @@ export const measuredHouseKey = facts => JSON.stringify(['houseWidth','houseDept
 export function createYardCase(project,evidence) {
   const yard = project.rearYard
   if (!yard) return null
-  const report = evidence?.parcelId === project.parcel.blockLot ? evidence : null
+  const report = evidence?.parcelId === project.parcel.blockLot ? safeRuleEvidence(evidence) : null
   const zoning = report?.sources.zoning?.values ?? []
   const ready = report?.pilot === 'residential-pilot' && report.questions.every(question => !question.open)
   const rule = report?.sources.rule?.effectiveVersion
-  const matchesRule = rule?.version === yard.rule.version && rule?.effectiveDate === yard.rule.effectiveDate
+  const matchesRule = supportedRule(yard.rule.sourceUrl,yard.rule.sourceLabel) && rule?.version === yard.rule.version && rule?.effectiveDate === yard.rule.effectiveDate && report?.sources.rule?.url === yard.rule.sourceUrl
   const staleHouse = yard.measuredHouse !== undefined && yard.measuredHouse !== measuredHouseKey(project.conditions?.facts)
   const front = [[0,0],[yard.lotWidth,0]]
   const rear = [[0,yard.lotDepth],[yard.lotWidth,yard.lotDepth]]

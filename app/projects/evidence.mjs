@@ -1,4 +1,5 @@
 import { reconcileEvidence } from '../evidence/reconcile.mjs'
+import { safeRuleEvidence, supportedRule } from './reviewed-rule.mjs'
 
 export const evidenceRevision = project => project.id+'-'+(project.revision+1)
 
@@ -33,7 +34,7 @@ export function saveEvidence(project, incoming, asOf = new Date().toISOString())
   if (prior?.sources.rule?.effectiveVersion && !sources.rule?.effectiveVersion) sources.rule = prior.sources.rule
   const next = revisionEvidence(project,sources,prior?.dispositions ?? [],asOf)
   if (prior && material(next.evidence) === material(prior)) {
-    return {...project,evidence:reconcileEvidence({...prior,sources,asOf,prior:prior.previous})}
+    return {...project,evidence:reconcileEvidence({...prior,revision:project.id+'-'+project.revision,sources,asOf,prior:prior.previous})}
   }
   return next
 }
@@ -50,7 +51,8 @@ export function saveDisposition(project, disposition, asOf = new Date().toISOStr
 export function currentEvidence(project, asOf = new Date().toISOString()) {
   const report = project.evidence
   if (!report) return null
-  return reconcileEvidence({...report,prior:report.previous,asOf})
+  const safe = safeRuleEvidence(report)
+  return reconcileEvidence({...safe,prior:safe.previous,asOf})
 }
 
 export function saveYardRule(project, rule, asOf = new Date().toISOString()) {
@@ -60,7 +62,7 @@ export function saveYardRule(project, rule, asOf = new Date().toISOString()) {
   try { source = new URL(rule.sourceUrl) } catch { throw new Error('Enter a valid controlling source URL.') }
   // This exact section is the only reviewed source supported by this narrow exercise.
   // The professional's review and rationale remain necessary; the URL does not establish applicability.
-  const reviewedSection = source.href === 'https://codelibrary.amlegal.com/codes/san_francisco/latest/sf_planning/0-0-0-18322'
+  const reviewedSection = supportedRule(source.href,rule.sourceLabel)
   if (!reviewedSection || !/^(?:§|section|sec\.?)\s*134$/i.test(rule.sourceLabel.trim()) || !rule.version.trim() ||
       !rule.controllingText.trim() || !rule.reviewer.trim() || !rule.rationale.trim()) {
     throw new Error('Provide the reviewed SF Planning Code § 134 source, version, text, professional role and applicability rationale.')
