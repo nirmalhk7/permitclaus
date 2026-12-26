@@ -274,6 +274,7 @@ test('checks a reviewed surveyed addition from the parcel and includes its diagr
   expect(document).toContain('24 in overlap')
   expect(document).toContain('Next evidence decision')
   expect(document).toContain('Measured fixture survey')
+  expect(document).toContain('https://codelibrary.amlegal.com:443/codes/san_francisco/latest/sf_planning/0-0-0-18322')
   expect(document).toContain('fees and timing remain unknown')
   expect(document).toContain('<svg role="img"')
   const comparison = page.getByRole('region',{name:'Option comparison'})
