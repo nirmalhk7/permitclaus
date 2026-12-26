@@ -5,7 +5,13 @@ import ReviewFindings from './evidence/ReviewFindings'
 export default function ProjectEvidence({project,report,onSave,onReview}) {
   const [status,setStatus] = useState('')
   const pending = useRef(null)
-  useEffect(() => () => pending.current?.abort(), [project.revision])
+  useEffect(() => {
+    if (pending.current?.signal.aborted) {
+      pending.current = null
+      setStatus('')
+    }
+    return () => pending.current?.abort()
+  }, [project.revision])
   async function load() {
     pending.current?.abort()
     const request = new AbortController()
@@ -22,6 +28,8 @@ export default function ProjectEvidence({project,report,onSave,onReview}) {
       }
     } catch {
       if (!request.signal.aborted) setStatus('Parcel evidence unavailable. Try again or ask SF Planning to confirm the records.')
+    } finally {
+      if (pending.current === request && !request.signal.aborted) pending.current = null
     }
   }
 

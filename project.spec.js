@@ -275,6 +275,29 @@ test('checks a reviewed surveyed addition from the parcel and includes its diagr
   await expect(history.getByRole('row',{name:/Measured parcel depth/})).toContainText(/1000.*1024/)
 })
 
+test('clears pending evidence status when a newer brief supersedes it', async ({page}) => {
+  let requests = 0
+  await page.route('**/api/evidence?**', route => {
+    requests++
+    if (requests === 1) return
+    const revision = new URL(route.request().url()).searchParams.get('revision')
+    return route.fulfill({json:{parcelId:'1361038',revision,sources:{}}})
+  })
+  await page.goto(home + residence)
+  await fillBrief(page,'200')
+  await brief(page).getByRole('button',{name:'Save brief'}).click()
+  const evidence = page.getByRole('region',{name:'Project evidence'})
+  await evidence.getByRole('button',{name:'Load city evidence'}).click()
+  await expect(evidence.getByRole('status')).toContainText('Retrieving official parcel evidence')
+  await expect.poll(() => requests).toBe(1)
+  await brief(page).getByLabel('Extra usable area (ft²)').fill('275')
+  await brief(page).getByRole('button',{name:'Save brief'}).click()
+  await expect(evidence.getByRole('status')).toBeEmpty()
+  await evidence.getByRole('button',{name:'Load city evidence'}).click()
+  await expect.poll(() => requests).toBe(2)
+  await expect(evidence.getByRole('button',{name:'Refresh city evidence'})).toBeVisible()
+})
+
 test('a delayed lot lookup cannot attach a previous project to a new parcel', async ({page}) => {
   let release
   const held = new Promise(resolve => { release = resolve })
