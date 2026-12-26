@@ -36,9 +36,15 @@ export default function ParcelSearch() {
     currentPlace.current = place
   }, [place])
 
+  function cancelLookup() {
+    const request = pending.current
+    pending.current = undefined
+    clearTimeout(request?.timer)
+    request?.abort()
+  }
+
   function close() {
-    clearTimeout(pending.current?.timer)
-    pending.current?.abort()
+    cancelLookup()
     setMatches([])
     setStatus('')
     setActive(-1)
@@ -61,8 +67,7 @@ export default function ParcelSearch() {
     window.addEventListener('popstate', restore)
     return () => {
       window.removeEventListener('popstate', restore)
-      clearTimeout(pending.current?.timer)
-      pending.current?.abort()
+      cancelLookup()
     }
   }, [])
 
@@ -97,8 +102,8 @@ export default function ParcelSearch() {
         if (locationParams) {
           const id = locationParams.get('id')
           const exact = rows.filter(item => item.exact && (id === null || String(item.eas_baseid) === id))
-          const row = exact.length === 1 ? exact[0] : null
-          if (row) {
+          if (exact.length === 1) {
+            const [row] = exact
             setPlace(row)
             setQuery(row.address)
             setStatus('')
