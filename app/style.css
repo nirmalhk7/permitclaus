@@ -7,6 +7,9 @@ button:focus-visible,a:focus-visible {outline:3px solid #297965;outline-offset:3
 ::selection {background:#cfe8dc}
 .home {min-height:100svh;display:grid;place-items:center;padding:28px 18px 14svh}
 .home header {width:min(100%,610px);text-align:center;min-width:0}
+.home-guide {margin-top:16px;font-size:.9rem;line-height:1.5}
+.home-guide p {margin:0 0 4px}
+.home-guide a {text-decoration:underline;text-underline-offset:.18em}
 .skyline {width:clamp(250px,65vw,390px);display:block;margin:auto;color:var(--accent)}
 h1 span {color:var(--berry)}
 h1 {font-family:'Fraunces Variable', Georgia, serif;font-size:clamp(38px,12vw,86px);letter-spacing:-.04em;font-weight:730;margin:0 0 32px;line-height:1.12}
