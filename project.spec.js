@@ -232,6 +232,7 @@ test('checks a reviewed surveyed addition from the parcel and includes its diagr
   await fillBrief(page,'200')
   await brief(page).getByRole('button',{name:'Save brief'}).click()
   await page.getByRole('button',{name:'Load city evidence'}).click()
+  await expect(page.getByRole('region',{name:'Next evidence decision'})).toContainText('revision')
   const evidence = page.getByRole('region',{name:'Project evidence'})
   await evidence.getByText(/1 open evidence question/).click()
   await expect(evidence).toContainText('What is the verified effective version')
@@ -245,14 +246,20 @@ test('checks a reviewed surveyed addition from the parcel and includes its diagr
     'House offset from left parcel edge (in)':'0','House offset from front parcel edge (in)':'50',
     'Measured house width (in)':'300','Measured house depth (in)':'530',
     'Addition offset from left parcel edge (in)':'40','Addition width (in)':'180','Addition depth (in)':'144',
-    'Reviewed required rear-yard depth (in)':'300','Controlling source URL':'https://sfplanning.org/zoning',
-    'Planning Code section or controlling document':'Fixture provision','Controlling text':'Synthetic limitation',
+    'Reviewed required rear-yard depth (in)':'300','Controlling source URL':'https://codelibrary.amlegal.com:443/codes/san_francisco/latest/sf_planning/0-0-0-18322',
+    'Planning Code section or controlling document':'§ 134','Controlling text':'Synthetic limitation',
     'Effective rule version':'2026-1','Rule effective date':'2026-01-01',
     'Qualified reviewer role':'Architect','Applicability rationale':'Synthetic measured case',
   }
   for (const [label,value] of Object.entries(fields)) await yard.getByLabel(label,{exact:true}).fill(value)
   await yard.getByRole('button',{name:'Save reviewed yard case'}).click()
   await expect(yard.getByRole('img',{name:'Reviewed rear-yard plan'})).toBeVisible()
+  const nextDecision = page.getByRole('region',{name:'Next evidence decision'})
+  await expect(nextDecision).toContainText('120 in available')
+  await expect(nextDecision).toContainText('Measured fixture survey')
+  await nextDecision.getByLabel('Survey available-depth range minimum (in)').fill('119')
+  await nextDecision.getByLabel('Maximum (in)').fill('150')
+  await expect(nextDecision).toContainText('range crosses')
   await expect(yard.getByText('24 in of overlap with the reviewed yard',{exact:true})).toBeVisible()
   const checks = page.getByRole('region',{name:'What separates the options'})
   await expect(checks).toContainText('overlaps the reviewed rear-yard line by 24 in')
@@ -265,14 +272,38 @@ test('checks a reviewed surveyed addition from the parcel and includes its diagr
   expect(document).toContain(synthetic.address)
   expect(document).toContain('Synthetic test fixture')
   expect(document).toContain('24 in overlap')
+  expect(document).toContain('Next evidence decision')
+  expect(document).toContain('Measured fixture survey')
+  expect(document).toContain('https://codelibrary.amlegal.com:443/codes/san_francisco/latest/sf_planning/0-0-0-18322')
+  expect(document).toContain('fees and timing remain unknown')
   expect(document).toContain('<svg role="img"')
+  const comparison = page.getByRole('region',{name:'Option comparison'})
+  await comparison.getByLabel('Estimated addition net gain (ft²)').fill('190')
+  await comparison.getByRole('button',{name:'Save comparison'}).click()
+  await evidence.getByRole('button',{name:'Refresh city evidence'}).click()
+  await expect(page.getByRole('status').filter({hasText:'evidence'})).toBeVisible()
   await yard.getByText('Edit reviewed survey and rule').click()
   await yard.getByLabel('Measured parcel depth (in)').fill('1024')
   await yard.getByRole('button',{name:'Save reviewed yard case'}).click()
   await expect(checks).toHaveCount(0)
   const history = page.getByRole('region',{name:'Project history'})
-  await history.getByText(/Revision 4/).click()
+  await history.getByText(/Revision 5/).click()
   await expect(history.getByRole('row',{name:/Measured parcel depth/})).toContainText(/1000.*1024/)
+  const legacyUrl = 'https://codelibrary.amlegal.com/codes/chicago/latest/chicago_il/0-0-0-18322'
+  await page.evaluate((url) => {
+    const key = Object.keys(localStorage).find(item => item.startsWith('permitclaus:briefs:v1:'))
+    const records = JSON.parse(localStorage.getItem(key))
+    const active = records.projects.find(item => item.id === records.active)
+    active.rearYard.rule.sourceUrl = url
+    active.evidence.sources.rule.url = url
+    localStorage.setItem(key,JSON.stringify(records))
+  },legacyUrl)
+  await page.reload()
+  await expect(page.getByText('24 in of overlap with the reviewed yard',{exact:true})).toHaveCount(0)
+  const [legacyDownload] = await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Download review packet'}).click()])
+  const legacyPacket = await require('node:fs/promises').readFile(await legacyDownload.path(),'utf8')
+  expect(legacyPacket).not.toContain(legacyUrl)
+  expect(legacyPacket).toContain('Unverified legacy rule')
 })
 
 test('clears pending evidence status when a newer brief supersedes it', async ({page}) => {
