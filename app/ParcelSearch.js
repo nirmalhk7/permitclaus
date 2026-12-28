@@ -1,13 +1,9 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import dynamic from 'next/dynamic'
+import Property from './Property'
 import { HolidayScene, Ornament, Snow } from './Holiday'
 import Skyline from './Skyline'
-
-const Property = dynamic(() => import('./Property'), {
-  loading: () => <p role="status">Loading parcel details…</p>
-})
 
 const views = ['Aerial', 'Streets', '3D']
 const noMatches = 'No matches. Enter a San Francisco address and check the ZIP code.'
