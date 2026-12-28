@@ -5,8 +5,8 @@ const home = 'http://localhost:3200'
 const residence = '/?address=100+2nd+Ave&id=301024'
 const polygon = { type:'Polygon', coordinates:[[[-122.461,37.787],[-122.460,37.787],[-122.460,37.786],[-122.461,37.786],[-122.461,37.787]]] }
 
-test.beforeEach(async ({page}) => {
-  await page.route('**/api/lot?**', async route => {
+test.beforeEach(async ({context}) => {
+  await context.route('**/api/lot?**', async route => {
     const id = new URL(route.request().url()).searchParams.get('id')
     const zoning = id === '0787001' ? 'P' : 'RM-1'
     await route.fulfill({json:{
@@ -14,7 +14,7 @@ test.beforeEach(async ({page}) => {
       shape:polygon, data_as_of:'2026-12-01T00:00:00.000',
     }})
   })
-  await page.route(/https:\/\/(basemap\.nationalmap\.gov|tile\.openstreetmap\.org)\//, route => route.abort())
+  await context.route(/https:\/\/(basemap\.nationalmap\.gov|tile\.openstreetmap\.org)\//, route => route.abort())
 })
 
 function brief(page) {
@@ -144,6 +144,21 @@ test('compares usable gain, keeps both options, and reopens a stale choice', asy
   await expect(conversion).toContainText('20 ft² short of goal')
 })
 
+test('preserves a packet downloaded in another tab when saving a changed goal', async ({page,context}) => {
+  await page.goto(home + residence)
+  await fillBrief(page,'200')
+  await brief(page).getByRole('button',{name:'Save brief'}).click()
+  const other = await context.newPage()
+  await other.goto(home + residence)
+  await Promise.all([other.waitForEvent('download'),other.getByRole('button',{name:'Download review packet'}).click()])
+  await other.close()
+  await brief(page).getByLabel('Extra usable area (ft²)').fill('275')
+  await brief(page).getByRole('button',{name:'Save brief'}).click()
+  await page.reload()
+  await expect(brief(page).getByLabel('Extra usable area (ft²)')).toHaveValue('275')
+  await expect(page.getByText(/Revision 1.*Superseded packet/)).toBeVisible()
+})
+
 test('downloads the frozen review packet and opens it offline for print', async ({page, context}, testInfo) => {
   const {pathToFileURL} = require('node:url')
   await page.goto(home + residence)
@@ -187,13 +202,19 @@ test('reopens a reviewed option and marks the old packet superseded after a site
   await comparison.getByLabel('Reason for this choice').fill('Retain rear yard')
   await comparison.getByRole('button',{name:'Save comparison'}).click()
   const history = page.getByRole('region',{name:'Project history'})
+  const other = await page.context().newPage()
+  await other.goto(home + residence)
+  await expect(other.getByRole('region',{name:'Project history'})).toContainText('Professional scenario review pending')
   await history.getByText('Record professional scenario review').click()
   await history.getByLabel('Reviewer role').selectOption('Architect')
   await history.getByLabel('Signoff date').fill('2026-12-20')
   await history.getByLabel('Next action').fill('Confirm on site')
   await history.getByRole('button',{name:'Save professional review'}).click()
   await expect(history).toContainText('Professional scenario review recorded')
-  await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Download review packet'}).click()])
+  const [packet] = await Promise.all([other.waitForEvent('download'),other.getByRole('button',{name:'Download review packet'}).click()])
+  const contents = await require('node:fs/promises').readFile(await packet.path(),'utf8')
+  expect(contents).toContain('Professional scenario review recorded on 2026-12-20')
+  await other.close()
   await conditions.getByText('Edit existing conditions').click()
   await conditions.getByLabel('Garage net usable area (ft²)',{exact:true}).fill('180')
   await conditions.getByRole('button',{name:'Save existing conditions'}).click()
@@ -207,6 +228,7 @@ test('reopens a reviewed option and marks the old packet superseded after a site
 })
 
 test('checks a reviewed surveyed addition from the parcel and includes its diagram in the packet', async ({page}) => {
+  await page.clock.setFixedTime(new Date('2026-12-22T12:00:00Z'))
   const synthetic = {
     address:'100 Synthetic Survey Way', eas_baseid:'990000001', parcel_number:'9999001',
     zip_code:'94134', latitude:'37.725', longitude:'-122.406', exact:true,
@@ -266,6 +288,14 @@ test('checks a reviewed surveyed addition from the parcel and includes its diagr
   expect(document).toContain('Synthetic test fixture')
   expect(document).toContain('24 in overlap')
   expect(document).toContain('<svg role="img"')
+  await page.clock.setFixedTime(new Date('2027-07-01T12:00:00Z'))
+  const [later] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button',{name:'Download review packet'}).click(),
+  ])
+  const expired = await require('node:fs/promises').readFile(await later.path(),'utf8')
+  expect(expired).not.toContain('<svg role="img"')
+  expect(expired).toContain('180-day review threshold')
   await yard.getByText('Edit reviewed survey and rule').click()
   await yard.getByLabel('Measured parcel depth (in)').fill('1024')
   await yard.getByRole('button',{name:'Save reviewed yard case'}).click()

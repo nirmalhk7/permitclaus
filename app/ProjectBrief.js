@@ -8,7 +8,7 @@ import { measuredHouseKey, readYardInput } from './projects/yard.mjs'
 import { currentEvidence, saveDisposition, saveEvidence, saveYardRule } from './projects/evidence.mjs'
 import ProjectHistory from './ProjectHistory'
 import PilotLog from './PilotLog'
-import { recordPacket, recordScenarioReview } from './projects/history.mjs'
+import { recordScenarioReview } from './projects/history.mjs'
 import { saveOptions } from './projects/options.mjs'
 import { saveConditions } from './projects/conditions.mjs'
 import {
@@ -136,8 +136,8 @@ export default function ProjectBrief({parcel}) {
             const next = saveYardRule(project,yard.rule)
             return {...next,rearYard:{...yard,revision:next.revision,measuredHouse:measuredHouseKey(project.conditions?.facts)}}
           }, 'Reviewed yard case saved.')}/>}
-      <ReviewPacket project={draft} evidence={evidence} onExport={at =>
-        saveProjectChange(project => recordPacket(project,at), 'Packet recorded in project history.')}/>
+      <ReviewPacket project={draft} onExport={mutate =>
+        saveProjectChange(mutate, 'Packet recorded in project history.')}/>
       <ProjectHistory key={'history:'+draft.id+':'+draft.revision} project={draft} onReview={review =>
         saveProjectChange(project => recordScenarioReview(project,review), 'Professional review saved on this device.')}/>
       <PilotLog/>

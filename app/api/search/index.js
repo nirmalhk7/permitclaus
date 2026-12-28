@@ -14,7 +14,7 @@ function parseAddress(value) {
   let street = value.toUpperCase().replace(/\./g,'').replace(/’/g,"'")
     .trim().replace(/\s+/g,' ').replace(/\s*,\s*/g,',').replace(/,$/,'')
     .replace(/[ ,](?:USA?|UNITED STATES(?: OF AMERICA)?)$/, '')
-  const unitMarker = /[ ,](?:APT|APARTMENT|UNIT|SUITE|STE)$/
+  const unitMarker = /(?:[ ,](?:APT|APARTMENT|UNIT|SUITE|STE)|#)$/
   let zip = street.match(/[ ,](\d{5})(?:-\d{4})?$/)
   // A trailing number after an explicit unit marker belongs to the unit.
   if (zip && unitMarker.test(street.slice(0,zip.index))) zip = null

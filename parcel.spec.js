@@ -64,6 +64,7 @@ test('mobile suggestions support keyboard selection and recovery after no matche
 })
 
 for (const [input, parcel] of [["123 O'Farrell Street #7", '0327021'], ['100 2nd Avenue', '1361038'],
+  ['400 Van Ness Ave # 12345', '0787001'], ['400 Van Ness Ave Apt # 12345-6789', '0787001'],
   ['400 Van Ness Ave Apt 12345', '0787001'], ['400 Van Ness Ave Apt 12345-6789', '0787001'],
   ['400 Van Ness Ave Apt 12345, San Francisco, CA 94102-6789', '0787001'],
   ['449 Buena Vista Avenue East, San Francisco, CA 94117', '2607063']]) {
@@ -121,6 +122,8 @@ test('outside locations cannot resolve to an SF street with the same name', asyn
     '400 Van Ness Ave, Oakland, CA',
     '400 Van Ness Ave, South San Francisco, CA 94080',
     '400 Van Ness Ave #2 Oakland CA',
+    '400 Van Ness Ave # 12345, Oakland',
+    '400 Van Ness Ave Apt # 12345, CA 94612',
     '400 Van Ness Ave, San Francisco, NY',
     '400 Van Ness Ave CA 94612',
     '400 Van Ness Ave, SF, CA 94102, Canada',
