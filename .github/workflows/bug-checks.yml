@@ -1,0 +1,27 @@
+name: Bug checks
+on:
+  pull_request:
+  push:
+    branches: [codex/permitclaus-functional-fixes]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Build and run Next.js validation
+        run: npm run build
+      - name: Project and evidence checks
+        run: node --test app/projects/*.test.mjs evidence.check.mjs
+      - name: Synthetic browser checks
+        run: |
+          NODE_OPTIONS="--require=$PWD/scripts/ci-local-fetch.cjs" npm start -- --hostname 127.0.0.1 --port 3200 > /tmp/permit-server.log 2>&1 &
+          for attempt in {1..60}; do curl --silent --fail http://127.0.0.1:3200/ > /dev/null && break; sleep 1; done
+          npm test -- project.spec.js evidence.spec.js rear-yard.spec.js --fully-parallel --workers=2
