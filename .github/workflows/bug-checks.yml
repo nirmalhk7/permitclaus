@@ -20,6 +20,7 @@ jobs:
         run: npm run build
       - name: Project and evidence checks
         run: node --test app/projects/*.test.mjs evidence.check.mjs
+      - run: npx playwright install chromium
       - name: Synthetic browser checks
         run: |
           NODE_OPTIONS="--require=$PWD/scripts/ci-local-fetch.cjs" npm start -- --hostname 127.0.0.1 --port 3200 > /tmp/permit-server.log 2>&1 &
