@@ -52,9 +52,12 @@ export default function ParcelMap({place,mode,onModeChange,lot}) {
     if (mode === '3D') return
     const [url,attribution,maxNativeZoom] = layers[mode]
     const tiles = L.tileLayer(url,{attribution,maxNativeZoom,maxZoom:21})
-    tiles.on('tileerror',()=>setError(true))
+    const failed = new Set()
+    const sync = () => setError(failed.size > 0)
+    tiles.on('tileerror',event=>{ failed.add(event.tile); sync() })
+    tiles.on('tileload tileunload',event=>{ failed.delete(event.tile); sync() })
     tiles.addTo(map.current)
-    return () => { tiles.off('tileerror'); tiles.remove() }
+    return () => { tiles.off(); tiles.remove() }
   },[mode,place])
 
   return <>

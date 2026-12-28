@@ -1,6 +1,20 @@
 const { test, expect } = require('@playwright/test')
 
 test.use({ channel: 'chrome' })
+
+test('clears a tile warning after the displayed tiles recover', async ({page}) => {
+  let healthy = false
+  const tile = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==', 'base64')
+  await page.route('**/api/search?**', route => route.fulfill({json:[{address:'400 Van Ness Ave',eas_baseid:'454341',exact:true,parcel_number:'0787001',latitude:'37.7793',longitude:'-122.4192'}]}))
+  await page.route('**/api/lot?**', route => route.fulfill({json:{}}))
+  await page.route('https://tile.openstreetmap.org/**', route => healthy ? route.fulfill({contentType:'image/png',body:tile}) : route.abort())
+  await page.goto('http://localhost:3200/?address=400+Van+Ness+Ave&id=454341&view=streets')
+  const warning = page.getByText('Some map tiles failed to load. Try the other view.',{exact:true})
+  await expect(warning).toBeVisible()
+  healthy = true
+  await page.getByRole('region',{name:'Parcel map'}).getByRole('button',{name:'Zoom out'}).click()
+  await expect(warning).toBeHidden()
+})
 test('the browser can load the Permit Claus favicon', async ({page}) => {
   await page.goto('http://localhost:3200')
   const icon = page.locator('link[rel~="icon"]').first()
@@ -49,12 +63,31 @@ test('mobile suggestions support keyboard selection and recovery after no matche
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(375)
 })
 
-for (const [input, parcel] of [["123 O'Farrell Street #7", '0327021'], ['100 2nd Avenue', '1361038']]) {
+for (const [input, parcel] of [["123 O'Farrell Street #7", '0327021'], ['100 2nd Avenue', '1361038'],
+  ['400 Van Ness Ave # 12345', '0787001'], ['400 Van Ness Ave Apt # 12345-6789', '0787001'],
+  ['400 Van Ness Ave Apt 12345', '0787001'], ['400 Van Ness Ave Apt 12345-6789', '0787001'],
+  ['400 Van Ness Ave Apt 12345, San Francisco, CA 94102-6789', '0787001'],
+  ['449 Buena Vista Avenue East, San Francisco, CA 94117', '2607063']]) {
   test('matches '+input, async ({request})=>{
     const result = await request.get('http://localhost:3200/api/search',{params:{q:input}})
     expect(await result.json()).toContainEqual(expect.objectContaining({exact:true,parcel_number:parcel}))
   })
 }
+
+test('suggests the full street name when a postdirection is abbreviated', async ({request}) => {
+  const result = await request.get('http://localhost:3200/api/search',{params:{q:'449 Buena Vista Avenue E'}})
+  expect(await result.json()).toContainEqual(expect.objectContaining({address:'449 Buena Vista Ave East',parcel_number:'2607063'}))
+})
+
+test('keeps the requested map view after resolving an ambiguous shared address', async ({page}) => {
+  await page.route('**/api/lot?**', route => route.fulfill({json:{}}))
+  await page.route(/https:\/\/(basemap\.nationalmap\.gov|tile\.openstreetmap\.org)\//, route => route.abort())
+  await page.goto('http://localhost:3200/?address=100+Montgomery+St&view=streets')
+  await page.getByRole('option',{name:/94104/}).click()
+  await expect(page.getByRole('button',{name:'Streets'})).toHaveAttribute('aria-pressed','true')
+  expect(new URL(page.url()).searchParams.get('id')).toBe('453519')
+  expect(new URL(page.url()).searchParams.get('view')).toBe('streets')
+})
 
 test('shows an address point if no parcel ID exists',async ({page})=>{
   await page.goto('http://localhost:3200')
@@ -89,6 +122,8 @@ test('outside locations cannot resolve to an SF street with the same name', asyn
     '400 Van Ness Ave, Oakland, CA',
     '400 Van Ness Ave, South San Francisco, CA 94080',
     '400 Van Ness Ave #2 Oakland CA',
+    '400 Van Ness Ave # 12345, Oakland',
+    '400 Van Ness Ave Apt # 12345, CA 94612',
     '400 Van Ness Ave, San Francisco, NY',
     '400 Van Ness Ave CA 94612',
     '400 Van Ness Ave, SF, CA 94102, Canada',
