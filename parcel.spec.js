@@ -1,6 +1,20 @@
 const { test, expect } = require('@playwright/test')
 
 test.use({ channel: 'chrome' })
+
+test('clears a tile warning after the displayed tiles recover', async ({page}) => {
+  let healthy = false
+  const tile = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==', 'base64')
+  await page.route('**/api/search?**', route => route.fulfill({json:[{address:'400 Van Ness Ave',eas_baseid:'454341',exact:true,parcel_number:'0787001',latitude:'37.7793',longitude:'-122.4192'}]}))
+  await page.route('**/api/lot?**', route => route.fulfill({json:{}}))
+  await page.route('https://tile.openstreetmap.org/**', route => healthy ? route.fulfill({contentType:'image/png',body:tile}) : route.abort())
+  await page.goto('http://localhost:3200/?address=400+Van+Ness+Ave&id=454341&view=streets')
+  const warning = page.getByText('Some map tiles failed to load. Try the other view.',{exact:true})
+  await expect(warning).toBeVisible()
+  healthy = true
+  await page.getByRole('region',{name:'Parcel map'}).getByRole('button',{name:'Zoom out'}).click()
+  await expect(warning).toBeHidden()
+})
 test('the browser can load the Permit Claus favicon', async ({page}) => {
   await page.goto('http://localhost:3200')
   const icon = page.locator('link[rel~="icon"]').first()
