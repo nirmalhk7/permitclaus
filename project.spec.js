@@ -5,8 +5,8 @@ const home = 'http://localhost:3200'
 const residence = '/?address=100+2nd+Ave&id=301024'
 const polygon = { type:'Polygon', coordinates:[[[-122.461,37.787],[-122.460,37.787],[-122.460,37.786],[-122.461,37.786],[-122.461,37.787]]] }
 
-test.beforeEach(async ({page}) => {
-  await page.route('**/api/lot?**', async route => {
+test.beforeEach(async ({context}) => {
+  await context.route('**/api/lot?**', async route => {
     const id = new URL(route.request().url()).searchParams.get('id')
     const zoning = id === '0787001' ? 'P' : 'RM-1'
     await route.fulfill({json:{
@@ -14,7 +14,7 @@ test.beforeEach(async ({page}) => {
       shape:polygon, data_as_of:'2026-12-01T00:00:00.000',
     }})
   })
-  await page.route(/https:\/\/(basemap\.nationalmap\.gov|tile\.openstreetmap\.org)\//, route => route.abort())
+  await context.route(/https:\/\/(basemap\.nationalmap\.gov|tile\.openstreetmap\.org)\//, route => route.abort())
 })
 
 function brief(page) {
@@ -144,6 +144,21 @@ test('compares usable gain, keeps both options, and reopens a stale choice', asy
   await expect(conversion).toContainText('20 ft² short of goal')
 })
 
+test('preserves a packet downloaded in another tab when saving a changed goal', async ({page,context}) => {
+  await page.goto(home + residence)
+  await fillBrief(page,'200')
+  await brief(page).getByRole('button',{name:'Save brief'}).click()
+  const other = await context.newPage()
+  await other.goto(home + residence)
+  await Promise.all([other.waitForEvent('download'),other.getByRole('button',{name:'Download review packet'}).click()])
+  await other.close()
+  await brief(page).getByLabel('Extra usable area (ft²)').fill('275')
+  await brief(page).getByRole('button',{name:'Save brief'}).click()
+  await page.reload()
+  await expect(brief(page).getByLabel('Extra usable area (ft²)')).toHaveValue('275')
+  await expect(page.getByText(/Revision 1.*Superseded packet/)).toBeVisible()
+})
+
 test('downloads the frozen review packet and opens it offline for print', async ({page, context}, testInfo) => {
   const {pathToFileURL} = require('node:url')
   await page.goto(home + residence)
@@ -187,13 +202,19 @@ test('reopens a reviewed option and marks the old packet superseded after a site
   await comparison.getByLabel('Reason for this choice').fill('Retain rear yard')
   await comparison.getByRole('button',{name:'Save comparison'}).click()
   const history = page.getByRole('region',{name:'Project history'})
+  const other = await page.context().newPage()
+  await other.goto(home + residence)
+  await expect(other.getByRole('region',{name:'Project history'})).toContainText('Professional scenario review pending')
   await history.getByText('Record professional scenario review').click()
   await history.getByLabel('Reviewer role').selectOption('Architect')
   await history.getByLabel('Signoff date').fill('2026-12-20')
   await history.getByLabel('Next action').fill('Confirm on site')
   await history.getByRole('button',{name:'Save professional review'}).click()
   await expect(history).toContainText('Professional scenario review recorded')
-  await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Download review packet'}).click()])
+  const [packet] = await Promise.all([other.waitForEvent('download'),other.getByRole('button',{name:'Download review packet'}).click()])
+  const contents = await require('node:fs/promises').readFile(await packet.path(),'utf8')
+  expect(contents).toContain('Professional scenario review recorded on 2026-12-20')
+  await other.close()
   await conditions.getByText('Edit existing conditions').click()
   await conditions.getByLabel('Garage net usable area (ft²)',{exact:true}).fill('180')
   await conditions.getByRole('button',{name:'Save existing conditions'}).click()
@@ -207,6 +228,7 @@ test('reopens a reviewed option and marks the old packet superseded after a site
 })
 
 test('checks a reviewed surveyed addition from the parcel and includes its diagram in the packet', async ({page}) => {
+  await page.clock.setFixedTime(new Date('2026-12-22T12:00:00Z'))
   const synthetic = {
     address:'100 Synthetic Survey Way', eas_baseid:'990000001', parcel_number:'9999001',
     zip_code:'94134', latitude:'37.725', longitude:'-122.406', exact:true,
@@ -277,6 +299,15 @@ test('checks a reviewed surveyed addition from the parcel and includes its diagr
   expect(document).toContain('https://codelibrary.amlegal.com:443/codes/san_francisco/latest/sf_planning/0-0-0-18322')
   expect(document).toContain('fees and timing remain unknown')
   expect(document).toContain('<svg role="img"')
+  await page.clock.setFixedTime(new Date('2027-07-01T12:00:00Z'))
+  const [later] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button',{name:'Download review packet'}).click(),
+  ])
+  const expired = await require('node:fs/promises').readFile(await later.path(),'utf8')
+  expect(expired).not.toContain('<svg role="img"')
+  expect(expired).toContain('180-day review threshold')
+  await page.clock.setFixedTime(new Date('2026-12-22T12:00:00Z'))
   const comparison = page.getByRole('region',{name:'Option comparison'})
   await comparison.getByLabel('Estimated addition net gain (ft²)').fill('190')
   await comparison.getByRole('button',{name:'Save comparison'}).click()
@@ -304,6 +335,48 @@ test('checks a reviewed surveyed addition from the parcel and includes its diagr
   const legacyPacket = await require('node:fs/promises').readFile(await legacyDownload.path(),'utf8')
   expect(legacyPacket).not.toContain(legacyUrl)
   expect(legacyPacket).toContain('Unverified legacy rule')
+})
+
+test('retains unsaved brief edits while parcel evidence loads', async ({page}) => {
+  let release
+  const held = new Promise(resolve => { release = resolve })
+  await page.route('**/api/evidence?**', async route => {
+    await held
+    const query = new URL(route.request().url()).searchParams
+    await route.fulfill({json:{parcelId:'1361038',revision:query.get('revision'),sources:{}}})
+  })
+  await page.goto(home + residence)
+  await fillBrief(page,'200')
+  await brief(page).getByRole('button',{name:'Save brief'}).click()
+  await page.getByRole('button',{name:'Load city evidence'}).click()
+  const area = brief(page).getByLabel('Extra usable area (ft²)')
+  await area.fill('275')
+  const footprint = page.getByRole('region',{name:'Existing conditions'}).getByLabel('House footprint width (in)',{exact:true})
+  await footprint.fill('302')
+  const estimate = page.getByLabel('Estimated conversion net gain (ft²)')
+  await estimate.fill('240')
+  release()
+
+  await expect(page.getByRole('button',{name:'Refresh city evidence'})).toBeVisible()
+  await expect(area).toHaveValue('275')
+  await expect(footprint).toHaveValue('302')
+  await expect(estimate).toHaveValue('240')
+  await brief(page).getByRole('button',{name:'Save brief'}).click()
+  await page.reload()
+  await expect(area).toHaveValue('275')
+})
+
+test('clears the evidence loading status when saving a newer brief revision', async ({page}) => {
+  await page.route('**/api/evidence?**', () => {})
+  await page.goto(home + residence)
+  await fillBrief(page,'200')
+  await brief(page).getByRole('button',{name:'Save brief'}).click()
+  const evidence = page.getByRole('region',{name:'Project evidence'})
+  await evidence.getByRole('button',{name:'Load city evidence'}).click()
+  await expect(evidence.getByRole('status')).toContainText('Retrieving official parcel evidence')
+  await brief(page).getByLabel('Extra usable area (ft²)').fill('275')
+  await brief(page).getByRole('button',{name:'Save brief'}).click()
+  await expect(evidence.getByRole('status')).toBeEmpty()
 })
 
 test('clears pending evidence status when a newer brief supersedes it', async ({page}) => {

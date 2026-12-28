@@ -31,20 +31,16 @@ export default function ParcelSearch() {
   const pending = useRef()
   const input = useRef()
   const currentPlace = useRef(null)
+  const newParcelView = useRef('Aerial')
 
   useEffect(() => {
     currentPlace.current = place
   }, [place])
 
-  function cancelLookup() {
-    const request = pending.current
-    pending.current = undefined
-    clearTimeout(request?.timer)
-    request?.abort()
-  }
-
   function close() {
-    cancelLookup()
+    newParcelView.current = 'Aerial'
+    clearTimeout(pending.current?.timer)
+    pending.current?.abort()
     setMatches([])
     setStatus('')
     setActive(-1)
@@ -55,25 +51,28 @@ export default function ParcelSearch() {
       close()
       const params = new URLSearchParams(window.location.search)
       const address = params.get('address')?.trim() || ''
-      const view = views.find(name => name.toLowerCase() === params.get('view')?.toLowerCase())
-      setMode(view || 'Aerial')
+      const requested = params.get('view')?.toLowerCase()
+      const view = views.find(name => name.toLowerCase() === requested) || 'Aerial'
+      setMode(view)
       setQuery(address)
+      const id = params.get('id')
       const current = currentPlace.current
-      if (current && current.address === address && String(current.eas_baseid) === params.get('id')) return
+      if (current && current.address === address && String(current.eas_baseid) === id) return
       setPlace(null)
-      if (address) lookup(address, true, params)
+      if (address) lookup(address, true, {id,view})
     }
     restore()
     window.addEventListener('popstate', restore)
     return () => {
       window.removeEventListener('popstate', restore)
-      cancelLookup()
+      clearTimeout(pending.current?.timer)
+      pending.current?.abort()
     }
   }, [])
 
   function select(row) {
+    const nextMode = row.eas_baseid === place?.eas_baseid ? mode : newParcelView.current
     close()
-    const nextMode = row.eas_baseid === place?.eas_baseid ? mode : 'Aerial'
     pushLocation(row, nextMode)
     setMode(nextMode)
     setPlace(row)
@@ -100,7 +99,7 @@ export default function ParcelSearch() {
         const rows = await response.json()
         if (request.signal.aborted) return
         if (locationParams) {
-          const id = locationParams.get('id')
+          const {id,view} = locationParams
           const exact = rows.filter(item => item.exact && (id === null || String(item.eas_baseid) === id))
           if (exact.length === 1) {
             const [row] = exact
@@ -108,6 +107,7 @@ export default function ParcelSearch() {
             setQuery(row.address)
             setStatus('')
           } else if (id === null && exact.length > 1) {
+            newParcelView.current = view
             setMatches(exact)
             setStatus('Select the matching parcel.')
           } else {
@@ -166,7 +166,8 @@ export default function ParcelSearch() {
           </div>
         </div>
       </form>
-      {place ? <HolidayScene /> : <div className="home-guide">
+      {place && <HolidayScene />}
+      {!place && <div className="home-guide">
         <p>Explore San Francisco parcels, zoning and surrounding buildings.</p>
         <a href="/guide">How to research a San Francisco parcel</a>
       </div>}
