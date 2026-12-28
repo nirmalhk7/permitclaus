@@ -29,7 +29,7 @@ export function readYardInput(values) {
     .map(key => [key,String(values[key] || '').trim().slice(0,1000)]))
   const measurementRef = String(values.measurementRef || '').trim().slice(0,200)
   if (!measurementRef) throw new Error('Cite the survey and how the front and rear edges were identified.')
-  return {...dimensions,measurementRef,noOther:Boolean(values.noOther),interior:true,rule:{...rule,requiredYardIn:dimensions.requiredYardIn}}
+  return {...dimensions,measurementRef,planReference:String(values.planReference ?? '').trim().slice(0,200),noOther:Boolean(values.noOther),interior:true,rule:{...rule,requiredYardIn:dimensions.requiredYardIn}}
 }
 
 export const measuredHouseKey = facts => JSON.stringify(['houseWidth','houseDepth','buildings','attachment']

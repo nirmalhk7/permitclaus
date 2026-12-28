@@ -50,3 +50,27 @@ test('unversioned public guidance remains visible without becoming a controlling
   assert.match(packet,/Zoning guidance/)
   assert.doesNotMatch(packet,/Unverified legacy rule/)
 })
+
+test('comparison and packet use the same area and plan evidence', async () => {
+  const { compareOptions, footprintEvidence, saveOptions } = await import('./options.mjs')
+  const yard = {additionWidth:180, additionDepth:120, additionLeft:40, rule:{}, planReference:'A1 rev A'}
+  const draft = {...project, rearYard:yard}
+  const save = (footprint, gain, reference) => saveOptions(draft,{
+    additionFootprint:footprint, additionNet:gain, additionPlanReference:reference,
+  })
+  const matched = save('150','130','A1 rev A')
+  const mismatch = save('360','320','A1 rev A')
+  const stale = {...matched, rearYard:{...yard, planReference:'A1 rev B'}}
+  const missing = save('150','130','')
+  for (const [saved,expected,gain] of [
+    [matched,/agree to 0.01 ft²/,130],
+    [mismatch,/150 ft².*360 ft².*Areas differ/,320],
+    [stale,/Plan evidence needs review/,130],
+    [missing,/Plan reference missing/,130],
+  ]) {
+    const finding = footprintEvidence(saved)
+    assert.match(finding, expected)
+    assert.ok(renderPacket(saved,{createdAt:date}).includes(finding))
+    assert.equal(compareOptions(saved)[1].gain,gain)
+  }
+})

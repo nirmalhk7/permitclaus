@@ -28,6 +28,7 @@ export default function ProjectYard({project,evidence,onSave}) {
       }}>
         <label className="project-check"><input name="interior" type="checkbox" defaultChecked={yard?.interior} required/> Survey confirms a rectangular interior lot with identified front and rear edges</label>
         <label>Survey and orientation reference<input name="measurementRef" maxLength={200} required defaultValue={yard?.measurementRef}/></label>
+        <label>Modeled addition plan sheet and revision<input name="planReference" maxLength={200} defaultValue={yard?.planReference}/></label>
         <label className="project-check"><input name="noOther" type="checkbox" defaultChecked={yard?.noOther}/> Verified no other structures on the parcel</label>
         <div className="survey-fields">
           {Object.entries(surveyFields).map(([key,label]) =>

@@ -1,6 +1,6 @@
 import { existingUses, intendedUses, priorities, projectScope } from './brief.mjs'
 import { assessConditions, conditionFields, confidenceLevels, factSources } from './conditions.mjs'
-import { compareOptions, currentChoice, optionNames } from './options.mjs'
+import { compareOptions, currentChoice, footprintEvidence, optionNames } from './options.mjs'
 import { safeRuleEvidence } from './reviewed-rule.mjs'
 import { createYardCase } from './yard.mjs'
 import { nextEvidence } from './next-evidence.mjs'
@@ -109,7 +109,7 @@ export function renderPacket(project, {createdAt = new Date().toISOString(), sou
     '<h2>Existing conditions</h2><p>House footprint '+html(ft(assessment.houseArea))+
     ' · Measured garage net area '+html(ft(assessment.garageNet))+'</p>'+
     (facts ? '<ul>'+facts+'</ul>' : '<p>Measurements pending.</p>')+
-    '<h2>Candidate options</h2>'+options+
+    '<h2>Candidate options</h2>'+options+'<p>'+html(footprintEvidence(project))+'</p>'+
     '<p><strong>Preferred path</strong> '+html(choice ? optionNames[choice.option] : 'Undecided')+'</p>'+
     yardDiagram(project,report)+'<h2>Next evidence decision</h2><p>'+html(next.fact)+'</p><p>Responsible: '+html(next.role)+' · Source: '+html(next.source)+' · Dependency: '+html(next.dependency)+'</p><p>Review route, fees and timing remain unknown until the agencies confirm the scope.</p><h2>Checklist and document gaps</h2><p>Professional preparation and potential city review steps. Ask the agencies to confirm requirements for this case.</p>'+
     '<ol>'+steps+'</ol><h2>Open questions</h2><ul>'+

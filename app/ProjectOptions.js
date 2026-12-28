@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { nextEvidence } from './projects/next-evidence.mjs'
-import { compareOptions, currentChoice, decisionChecks, optionFields, optionNames } from './projects/options.mjs'
+import { compareOptions, currentChoice, decisionChecks, footprintEvidence, optionFields, optionNames } from './projects/options.mjs'
 
 function OptionCard({option}) {
   const ft = value => value === null ? 'Unknown' : value.toLocaleString('en-US')+' ft²'
@@ -47,10 +47,12 @@ export default function ProjectOptions({project,evidence,onSave}) {
         <p>Other constraints still need review before choosing a design.</p>
       </section>}
       <div className="project-options">{options.map(option => <OptionCard key={option.id} option={option}/>)}</div>
+      <p>{footprintEvidence(project)}</p>
       <form onSubmit={event => {event.preventDefault();onSave({...estimates,selected:current.selected,reason:current.reason})}}>
         <div className="project-fields">
           {Object.entries(optionFields).map(([key,label]) =>
             <label key={key}>{label}<input value={estimates[key] ?? ''} inputMode="decimal" onChange={changeEstimate(key)} placeholder="Unknown"/></label>)}
+          <label>Estimated footprint plan sheet and revision<input value={estimates.additionPlanReference ?? ''} onChange={changeEstimate('additionPlanReference')} maxLength={200}/></label>
           <label>Option to investigate<select value={current.selected} onChange={changeDecision('selected')}>
             <option value="">Undecided</option>
             {Object.entries(optionNames).map(([key,label]) => <option key={key} value={key}>{label}</option>)}

@@ -13,6 +13,30 @@ export function currentChoice(project) {
   return project.options?.choice?.revision === project.revision ? project.options.choice : null
 }
 
+function yardFootprintKey(yard) {
+  return yard ? JSON.stringify([yard.additionLeft, yard.additionWidth, yard.additionDepth]) : null
+}
+
+export function footprintEvidence(project) {
+  const yard = project.rearYard
+  const estimates = project.options?.estimates
+  const footprint = estimates?.additionFootprint
+  if (!yard || footprint == null) return 'Record the modeled rectangle and proposed footprint to compare their areas.'
+  const rectangle = yard.additionWidth * yard.additionDepth / 144
+  const format = new Intl.NumberFormat('en-US', {maximumFractionDigits: 2})
+  const areas = 'Modeled rectangle: '+format.format(rectangle)+' ft². Proposed footprint: '+format.format(footprint)+' ft².'
+  if (Math.round(rectangle * 100) !== Math.round(footprint * 100)) {
+    return areas+' Areas differ. Ask the architect to reconcile the designs before using this comparison.'
+  }
+  if (!yard.planReference || !estimates.additionPlanReference) {
+    return areas+' Plan reference missing. Record the same plan sheet and revision for both.'
+  }
+  if (yard.planReference !== estimates.additionPlanReference || estimates.additionRectangle !== yardFootprintKey(yard)) {
+    return areas+' Plan evidence needs review. Confirm the footprint against the current rectangle, plan sheet and revision.'
+  }
+  return areas+' Areas agree to 0.01 ft² on '+yard.planReference+'.'
+}
+
 export function saveOptions(project, input) {
   if (assessConditions(project.conditions?.facts).manual) throw new Error('This property needs a separate professional review.')
   const estimates = Object.fromEntries(Object.entries(optionFields).map(([key,label]) => {
@@ -28,6 +52,8 @@ export function saveOptions(project, input) {
   }
   const net = assessConditions(project.conditions?.facts).garageNet
   if (net !== null && estimates.conversionNet > net) throw new Error('Conversion net gain exceeds the measured garage net area.')
+  estimates.additionPlanReference = String(input.additionPlanReference ?? '').trim().slice(0, 200)
+  estimates.additionRectangle = yardFootprintKey(project.rearYard)
   const revision = project.revision + 1
   const reason = String(input.reason ?? '').trim()
   if (input.selected && (!Object.hasOwn(optionNames,input.selected) || !reason)) throw new Error('Choose an option and record why.')

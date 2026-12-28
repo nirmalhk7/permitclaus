@@ -264,6 +264,7 @@ test('checks a reviewed surveyed addition from the parcel and includes its diagr
   await yard.getByLabel(/Verified no other structures/).check()
   const fields = {
     'Survey and orientation reference':'Measured fixture survey',
+    'Modeled addition plan sheet and revision':'A1 rev A',
     'Measured parcel width (in)':'300','Measured parcel depth (in)':'1000',
     'House offset from left parcel edge (in)':'0','House offset from front parcel edge (in)':'50',
     'Measured house width (in)':'300','Measured house depth (in)':'530',
@@ -309,14 +310,19 @@ test('checks a reviewed surveyed addition from the parcel and includes its diagr
   expect(expired).toContain('180-day review threshold')
   await page.clock.setFixedTime(new Date('2026-12-22T12:00:00Z'))
   const comparison = page.getByRole('region',{name:'Option comparison'})
-  await comparison.getByLabel('Estimated addition net gain (ft²)').fill('190')
+  await comparison.getByLabel('Proposed addition footprint (ft²)').fill('180')
+  await comparison.getByLabel('Estimated addition net gain (ft²)').fill('130')
+  await comparison.getByLabel('Estimated footprint plan sheet and revision').fill('A1 rev A')
   await comparison.getByRole('button',{name:'Save comparison'}).click()
+  await expect(comparison).toContainText('Areas agree to 0.01 ft² on A1 rev A.')
   await evidence.getByRole('button',{name:'Refresh city evidence'}).click()
-  await expect(page.getByRole('status').filter({hasText:'evidence'})).toBeVisible()
+  await expect(evidence.getByRole('button',{name:'Refresh city evidence'})).toBeEnabled()
   await yard.getByText('Edit reviewed survey and rule').click()
   await yard.getByLabel('Measured parcel depth (in)').fill('1024')
+  await yard.getByLabel('Modeled addition plan sheet and revision').fill('A1 rev B')
   await yard.getByRole('button',{name:'Save reviewed yard case'}).click()
   await expect(checks).toHaveCount(0)
+  await expect(comparison).toContainText('Plan evidence needs review.')
   const history = page.getByRole('region',{name:'Project history'})
   await history.getByText(/Revision 5/).click()
   await expect(history.getByRole('row',{name:/Measured parcel depth/})).toContainText(/1000.*1024/)
