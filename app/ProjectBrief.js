@@ -58,15 +58,14 @@ export default function ProjectBrief({parcel}) {
     setMessage('')
   }
 
-  function update(action, success, preserveGoal = false) {
+  function update(action, success, onSaved = open) {
     try {
       const current = readBriefs(localStorage, parcel)
       const next = action(current)
       writeBriefs(localStorage, parcel, next)
       setRecords(next)
       const saved = next.projects.find(project => project.id === next.active)
-      if (preserveGoal) setDraft(saved)
-      else open(saved)
+      onSaved(saved)
       setMessage(success)
       return true
     } catch (error) {
@@ -76,10 +75,11 @@ export default function ProjectBrief({parcel}) {
   }
 
   function saveProjectChange(mutate, success) {
-    return update(current => updateProject(current, draft, mutate), success, true)
+    return update(current => updateProject(current, draft, mutate), success, setDraft)
   }
 
   const scope = projectScope(parcel, goal)
+  const pilot = draft && projectScope(parcel, draft.goal) === 'pilot'
   const evidence = draft ? currentEvidence(draft) : null
   return <section id="project-brief" className="info-card project-card" aria-label="Project brief">
     <h2>Project brief</h2>
@@ -119,17 +119,17 @@ export default function ProjectBrief({parcel}) {
         </div>
       </form>
     </>}
-    {draft && projectScope(parcel, draft.goal) === 'pilot' &&
+    {pilot && <>
       <ExistingConditions key={'conditions:'+draft.id+':'+JSON.stringify(draft.conditions)} project={draft} onSave={(facts, review) =>
-        saveProjectChange(project => saveConditions(project, facts, review), 'Existing conditions saved on this device.')}/>}
-    {draft && projectScope(parcel, draft.goal) === 'pilot' &&
+        saveProjectChange(project => saveConditions(project, facts, review), 'Existing conditions saved on this device.')}/>
       <ProjectOptions key={'options:'+draft.id+':'+JSON.stringify(draft.options)} project={draft} evidence={evidence} onSave={input =>
-        saveProjectChange(project => saveOptions(project, input), 'Comparison saved on this device.')}/>}
+        saveProjectChange(project => saveOptions(project, input), 'Comparison saved on this device.')}/>
+    </>}
     {draft && <>
       {parcel.verified && <ProjectEvidence key={'evidence:'+draft.id} project={draft} report={evidence}
         onSave={report => saveProjectChange(project => saveEvidence(project,report), 'Parcel evidence saved.')}
         onReview={disposition => saveProjectChange(project => saveDisposition(project,disposition), 'Evidence disposition saved.')}/>}
-      {projectScope(parcel,draft.goal) === 'pilot' && <ProjectYard key={'yard:'+draft.id+':'+(draft.rearYard?.revision ?? '')}
+      {pilot && <ProjectYard key={'yard:'+draft.id+':'+(draft.rearYard?.revision ?? '')}
         project={draft} evidence={evidence} onSave={input =>
           saveProjectChange(project => {
             const yard = readYardInput(input)

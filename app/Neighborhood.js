@@ -238,14 +238,10 @@ function draw(canvas, place, boundary, buildings, details) {
 }
 
 async function loadBuildings(query, signal) {
-  try {
-    const response = await fetch('/api/buildings?'+query,{signal})
-    if (!response.ok) return null
-    const rows = await response.json()
-    return Array.isArray(rows) ? rows : null
-  } catch {
-    return null
-  }
+  const response = await fetch('/api/buildings?'+query,{signal})
+  if (!response.ok) return null
+  const rows = await response.json()
+  return Array.isArray(rows) ? rows : null
 }
 
 export default function Neighborhood({place,boundary}) {
@@ -256,21 +252,22 @@ export default function Neighborhood({place,boundary}) {
   useEffect(()=>{
     const controller = new AbortController()
     async function load() {
-      try {
-        const query = new URLSearchParams({lat:place.latitude,lon:place.longitude})
-        const [buildings,details] = await Promise.all([
-          loadBuildings(query,controller.signal),
-          loadNeighborhoodData(place,controller.signal)
-        ])
-        if (controller.signal.aborted) return
-        if (!buildings && !details.profiles.length) throw new Error()
-        if (buildings?.length || details.profiles.length) setNeighborhood({place,buildings:buildings ?? [],details})
-        else setMessage('No nearby building data. Try Aerial.')
-      } catch {
-        if (!controller.signal.aborted) setMessage('Building data unavailable. Try Aerial.')
+      const {signal} = controller
+      const query = new URLSearchParams({lat:place.latitude,lon:place.longitude})
+      const [buildings,details] = await Promise.all([
+        loadBuildings(query,signal).catch(() => null),
+        loadNeighborhoodData(place,signal)
+      ])
+      if (signal.aborted) return
+      if (buildings?.length || details.profiles.length) {
+        setNeighborhood({place,buildings:buildings ?? [],details})
+      } else {
+        setMessage(buildings ? 'No nearby building data. Try Aerial.' : 'Building data unavailable. Try Aerial.')
       }
     }
-    load()
+    load().catch(() => {
+      if (!controller.signal.aborted) setMessage('Building data unavailable. Try Aerial.')
+    })
     return ()=>controller.abort()
   },[place])
   useEffect(()=>{
