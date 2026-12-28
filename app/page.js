@@ -27,12 +27,14 @@ export default function Home() {
   const pending = useRef()
   const input = useRef()
   const currentPlace = useRef(null)
+  const newParcelView = useRef('Aerial')
 
   useEffect(() => {
     currentPlace.current = place
   }, [place])
 
   function close() {
+    newParcelView.current = 'Aerial'
     clearTimeout(pending.current?.timer)
     pending.current?.abort()
     setMatches([])
@@ -45,13 +47,15 @@ export default function Home() {
       close()
       const params = new URLSearchParams(window.location.search)
       const address = params.get('address')?.trim() || ''
-      const view = views.find(name => name.toLowerCase() === params.get('view')?.toLowerCase())
-      setMode(view || 'Aerial')
+      const requested = params.get('view')?.toLowerCase()
+      const view = views.find(name => name.toLowerCase() === requested) || 'Aerial'
+      setMode(view)
       setQuery(address)
+      const id = params.get('id')
       const current = currentPlace.current
-      if (current && current.address === address && String(current.eas_baseid) === params.get('id')) return
+      if (current && current.address === address && String(current.eas_baseid) === id) return
       setPlace(null)
-      if (address) lookup(address, true, params)
+      if (address) lookup(address, true, {id,view})
     }
     restore()
     window.addEventListener('popstate', restore)
@@ -63,8 +67,8 @@ export default function Home() {
   }, [])
 
   function select(row) {
+    const nextMode = row.eas_baseid === place?.eas_baseid ? mode : newParcelView.current
     close()
-    const nextMode = row.eas_baseid === place?.eas_baseid ? mode : 'Aerial'
     pushLocation(row, nextMode)
     setMode(nextMode)
     setPlace(row)
@@ -91,14 +95,15 @@ export default function Home() {
         const rows = await response.json()
         if (request.signal.aborted) return
         if (locationParams) {
-          const id = locationParams.get('id')
+          const {id,view} = locationParams
           const exact = rows.filter(item => item.exact && (id === null || String(item.eas_baseid) === id))
-          const row = exact.length === 1 ? exact[0] : null
-          if (row) {
+          if (exact.length === 1) {
+            const [row] = exact
             setPlace(row)
             setQuery(row.address)
             setStatus('')
           } else if (id === null && exact.length > 1) {
+            newParcelView.current = view
             setMatches(exact)
             setStatus('Select the matching parcel.')
           } else {

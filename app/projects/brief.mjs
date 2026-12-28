@@ -63,7 +63,8 @@ export function saveBrief(records, draft, goal) {
     return {...records,active:previous.id}
   }
   const next = appendRevision(previous, {
-    ...draft, revision:draft.revision + 1, goal:normalized,
+    // Packet downloads and reviews can be recorded without advancing the revision.
+    ...(previous ?? draft), revision:draft.revision + 1, goal:normalized,
     number:previous?.number ?? records.nextNumber ?? 1,
   })
   const projects = previous ? records.projects.map(project => project.id === next.id ? next : project) : [...records.projects, next]
