@@ -252,3 +252,29 @@ test('all bundled city profiles have usable heights and ordered roof sections', 
   }
   expect(ids.size).toBeGreaterThan(150000)
 })
+
+test('building outlines match Three.js across seams, roofs and degenerate faces', async () => {
+  const {EdgesGeometry, BufferGeometry, Float32BufferAttribute, BoxGeometry} = await import('three')
+  const {mergeGeometries} = await import('three/addons/utils/BufferGeometryUtils.js')
+  const block = model.buildingMesh({rings:[ring],height:8}, -3)
+  const roof = model.buildingMesh({rings:[ring],height:10,roof:{shape:'hipped',height:2}}, -3)
+  const faces = new BufferGeometry()
+  faces.setAttribute('position',new Float32BufferAttribute([
+    0,0,0, 1,0,0, 0,1,0,
+    1,0,0, 0.00004,0,0, 0,-1,0,
+    0,0,0, 1,0,0, 0,0,1,
+    2,0,0, 2,0,0, 3,1,0
+  ],3))
+  for (const geometry of [block,roof,mergeGeometries([block,block.clone().translate(10,0,0),roof]),faces,new BoxGeometry()]) {
+    const expected = new EdgesGeometry(geometry,25)
+    expect(model.buildingEdges(geometry).attributes.position.array).toEqual(expected.attributes.position.array)
+  }
+})
+
+test('overlapping parts count each coverage sample once at the 85% threshold', () => {
+  const part = (width,depth) => ({part:true,height:9,ring:[[0,0],[width,0],[width,depth],[0,depth]]})
+  const lower = part(10,4.8)
+  const sections = upper => model.buildingSections([[ring]],cityHeight,[lower,upper])
+  expect(sections(part(4,5.4))).toEqual([{rings:[ring],height:cityHeight}])
+  expect(sections(part(5,5.4)).map(row=>row.height)).toEqual([9,9])
+})

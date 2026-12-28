@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { buildingMesh, buildingSections, cityBuildings, indexBuildingFeatures, isPyramid, pyramidCenter, pyramidGeometry, parcelOutline, parcelSurface, ringBounds, sampleGrid } from './neighborhood.mjs'
+import { buildingEdges, buildingMesh, buildingSections, cityBuildings, indexBuildingFeatures, isPyramid, pyramidCenter, pyramidGeometry, parcelOutline, parcelSurface, ringBounds, sampleGrid } from './neighborhood.mjs'
 import { gridScale, loadNeighborhoodData } from './neighborhood-data.mjs'
 
 function facadeTexture() {
@@ -188,7 +188,7 @@ function draw(canvas, place, boundary, buildings, details) {
     parts.forEach(part=>part.dispose())
     const mesh = new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({color,map:facade,vertexColors:true}))
     mesh.castShadow = mesh.receiveShadow = true
-    scene.add(mesh,new THREE.LineSegments(new THREE.EdgesGeometry(geometry,25),
+    scene.add(mesh,new THREE.LineSegments(buildingEdges(geometry),
       new THREE.LineBasicMaterial({color:stroke,transparent:true,opacity:0.36})))
   }
   addBlocks(nearby,0xffffff,0x8499b6)
