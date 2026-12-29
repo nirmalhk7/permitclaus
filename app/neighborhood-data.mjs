@@ -42,15 +42,11 @@ export async function loadNeighborhoodData(place, signal) {
     const longitude = Number(place.longitude)
     const latitude = Number(place.latitude)
     for (let x=block(longitude-0.007); x<=block(longitude+0.007); x++) {
-      for (let y=block(latitude-0.006); y<=block(latitude+0.006); y++) keys.push([x,y])
+      for (let y=block(latitude-0.006); y<=block(latitude+0.006); y++) keys.push(x+'_'+y)
     }
     const tasks = [loadProfiles(longitude,latitude,signal).then(rows=>{ profiles = rows })]
-    for (const [x,y] of keys) {
-      const key = x+'_'+y
-      if (index.terrain.includes(key)) tasks.push(terrainAsset(key,signal).then(grid=>{
-        if (!heights.has(x)) heights.set(x,new Map())
-        heights.get(x).set(y,grid)
-      }))
+    for (const key of keys) {
+      if (index.terrain.includes(key)) tasks.push(terrainAsset(key,signal).then(grid=>heights.set(key,grid)))
       if (index.buildings.includes(key)) tasks.push(fetchAsset('osm-'+key+'.json',signal)
         .then(response=>response.json())
         .then(features=>features.forEach(feature=>buildings.set(feature.id,feature))))
@@ -65,7 +61,7 @@ export async function loadNeighborhoodData(place, signal) {
     heightAt(x,y) {
       const bx = Math.floor(x/blockSize), by = Math.floor(y/blockSize)
       const index = (y-by*blockSize)*blockSize + x-bx*blockSize
-      const height = heights.get(bx)?.get(by)?.getInt16(index*2,true)
+      const height = heights.get(bx+'_'+by)?.getInt16(index*2,true)
       return height === noData || height === undefined ? undefined : height/10
     }
   }

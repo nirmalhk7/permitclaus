@@ -11,16 +11,12 @@ export function sampleGrid(heightAt, x, y) {
   const bottom = Math.floor(y)
   const right = Math.ceil(x)
   const top = Math.ceil(y)
-  const southwest = heightAt(left,bottom)
-  const southeast = heightAt(right,bottom)
-  const northwest = heightAt(left,top)
-  const northeast = heightAt(right,top)
-  if (!Number.isFinite(southwest) || !Number.isFinite(southeast) ||
-      !Number.isFinite(northwest) || !Number.isFinite(northeast)) return null
+  const values = [heightAt(left,bottom),heightAt(right,bottom),heightAt(left,top),heightAt(right,top)]
+  if (!values.every(Number.isFinite)) return null
   const east = x - left
   const north = y - bottom
-  return (southwest*(1-east) + southeast*east)*(1-north)
-    + (northwest*(1-east) + northeast*east)*north
+  return (values[0]*(1-east) + values[1]*east)*(1-north)
+    + (values[2]*(1-east) + values[3]*east)*north
 }
 
 export function ringBounds(ring) {
@@ -34,12 +30,11 @@ export function ringBounds(ring) {
   return [west,south,east,north]
 }
 
-function inside(point, ring) {
-  const x = point[0], z = point[1]
+function inside([x,z], ring) {
   let hit = false
   for (let i = 0, j = ring.length - 1; i < ring.length; j=i++) {
-    const a = ring[i][0], b = ring[i][1]
-    const c = ring[j][0], d = ring[j][1]
+    const start = ring[i], end = ring[j]
+    const a = start[0], b = start[1], c = end[0], d = end[1]
     if ((b > z) !== (d > z) && x < a + (c-a)*(z-b)/(d-b)) hit = !hit
   }
   return hit
@@ -47,47 +42,6 @@ function inside(point, ring) {
 
 function overlaps([a,b,c,d],[e,f,g,h]) {
   return a < g && c > e && b < h && d > f
-}
-
-// Local-meter cells prune candidates before the exact overlap and coverage tests.
-export function indexBuildingFeatures(features) {
-  if (features.length <= 32) return () => features
-
-  const cells = new Map()
-  const unindexed = []
-
-  function cellsForBounds(bounds) {
-    const [west,south,east,north] = bounds.map(value=>Math.floor(value/30))
-    if (![west,south,east,north].every(Number.isSafeInteger) ||
-        west > east || south > north || (east-west+1)*(north-south+1) > 256) return null
-    const keys = []
-    for (let x=west; x<=east; x++) {
-      for (let z=south; z<=north; z++) keys.push(x+','+z)
-    }
-    return keys
-  }
-
-  features.forEach((feature,index)=>{
-    const keys = cellsForBounds(feature.bounds ?? ringBounds(feature.ring))
-    if (!keys) {
-      unindexed.push(index)
-      return
-    }
-    for (const key of keys) {
-      if (!cells.has(key)) cells.set(key,[])
-      cells.get(key).push(index)
-    }
-  })
-  return bounds=>{
-    const keys = cellsForBounds(bounds)
-    if (!keys) return features
-    const candidates = new Set(unindexed)
-    for (const key of keys) {
-      for (const index of cells.get(key) ?? []) candidates.add(index)
-    }
-    // Multi-part buildings keep source order, even if parts span different cells.
-    return [...candidates].sort((a,b)=>a-b).map(index=>features[index])
-  }
 }
 
 function rectangle(ring) {
@@ -118,19 +72,6 @@ function section(feature, fallbackHeight) {
   }
 }
 
-function coverage(samples,features) {
-  let count = 0
-  for (const point of samples) {
-    for (const feature of features) {
-      if (inside(point,feature.ring)) {
-        count++
-        break
-      }
-    }
-  }
-  return count/samples.length
-}
-
 export function buildingSections(polygons, cityHeight, features) {
   const [rings] = polygons
   const fallback = polygons.map(rings=>({rings,height:cityHeight}))
@@ -149,6 +90,7 @@ export function buildingSections(polygons, cityHeight, features) {
     }
   }
   if (!samples.length) return fallback
+  const coverage = features=>samples.filter(point=>features.some(({ring})=>inside(point,ring))).length/samples.length
   const contained = ({ring:part})=>part.every(point=>inside(point,ring) ||
     ring.some(([x,z],index)=>{
       const [a,b] = ring[(index+1)%ring.length]
@@ -159,8 +101,8 @@ export function buildingSections(polygons, cityHeight, features) {
     }))
 
   const parts = candidates.filter(feature=>feature.part && contained(feature))
-  if (parts.length > 1 && coverage(samples,parts) >= 0.85) return parts.map(feature=>section(feature,cityHeight))
-  const outlines = candidates.filter(feature=>!feature.part && contained(feature) && coverage(samples,[feature]) >= 0.85)
+  if (parts.length > 1 && coverage(parts) >= 0.85) return parts.map(feature=>section(feature,cityHeight))
+  const outlines = candidates.filter(feature=>!feature.part && contained(feature) && coverage([feature]) >= 0.85)
   if (outlines.length !== 1) return fallback
   const result = section(outlines[0],cityHeight)
   return result.roof || outlines[0].height != null ? [result] : fallback
@@ -415,55 +357,4 @@ function towerMesh({rings,profile,levels,height,minHeight=0},ground) {
   walls.dispose()
   cap.dispose()
   return result
-}
-
-// Keep EdgesGeometry's four-decimal welding and traversal order. Reuse a
-// vertex ID instead of allocating forward and reverse strings for every edge.
-export function buildingEdges(geometry) {
-  const position = geometry.attributes.position
-  const stride = position.count
-  if (geometry.index || !Number.isSafeInteger(stride*stride)) return new THREE.EdgesGeometry(geometry,25)
-
-  const ids = new Map()
-  function vertexId({x,y,z}) {
-    const key = Math.round(x*1e4)+','+Math.round(y*1e4)+','+Math.round(z*1e4)
-    if (!ids.has(key)) ids.set(key,ids.size)
-    return ids.get(key)
-  }
-
-  const threshold = Math.cos(THREE.MathUtils.DEG2RAD*25)
-  const edges = new Map()
-  const lines = []
-  function emit(a,b) {
-    lines.push(position.getX(a),position.getY(a),position.getZ(a),
-      position.getX(b),position.getY(b),position.getZ(b))
-  }
-  function visit(a,b,start,end,normal) {
-    const reverse = end*stride+start
-    const sibling = edges.get(reverse)
-    if (sibling) {
-      if (normal.dot(sibling.normal) <= threshold) emit(a,b)
-      // A matched pair stays reserved for duplicate and non-manifold faces.
-      edges.set(reverse,null)
-    } else {
-      const key = start*stride+end
-      if (!edges.has(key)) edges.set(key,{a,b,normal})
-    }
-  }
-
-  const triangle = new THREE.Triangle()
-  for (let i=0; i<stride; i+=3) {
-    const a = vertexId(triangle.a.fromBufferAttribute(position,i))
-    const b = vertexId(triangle.b.fromBufferAttribute(position,i+1))
-    const c = vertexId(triangle.c.fromBufferAttribute(position,i+2))
-    if (a===b || b===c || c===a) continue
-    const normal = triangle.getNormal(new THREE.Vector3())
-    visit(i,i+1,a,b,normal)
-    visit(i+1,i+2,b,c,normal)
-    visit(i+2,i,c,a,normal)
-  }
-  for (const edge of edges.values()) {
-    if (edge) emit(edge.a,edge.b)
-  }
-  return new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute(lines,3))
 }

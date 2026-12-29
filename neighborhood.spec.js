@@ -52,16 +52,6 @@ test('complete building parts replace the parent extrusion without duplicate vol
   expect(model.buildingSections([[ring]],cityHeight,[low])).toEqual([{rings:[ring],height:cityHeight}])
 })
 
-test('spatial pruning preserves building part order across cell edges', () => {
-  const footprint = [[24,-5],[40,-5],[40,5],[24,5]]
-  const part = (start,end,height) => ({ring:[[start,-5],[end,-5],[end,5],[start,5]],height,part:true})
-  const features = [part(32,40,9),part(24,32,4),...Array.from({length:40},(_,i)=>part(200+i*20,210+i*20,5))]
-  const candidates = model.indexBuildingFeatures(features)(model.ringBounds(footprint))
-  expect(candidates.length).toBeLessThan(features.length)
-  expect(model.buildingSections([[footprint]],7,candidates)).toEqual(model.buildingSections([[footprint]],7,features))
-  expect(model.buildingSections([[footprint]],7,candidates).map(({height})=>height)).toEqual([9,4])
-})
-
 test('an elevated building part starts above the ground', () => {
   const geometry = model.buildingMesh({rings:[ring],height:8,minHeight:3}, 20)
   geometry.computeBoundingBox()
@@ -276,25 +266,6 @@ test('all bundled city profiles have usable heights and ordered roof sections', 
   }
   expect(ids.size).toBeGreaterThan(150000)
 })
-
-test('building outlines match Three.js across seams, roofs and degenerate faces', async () => {
-  const {EdgesGeometry, BufferGeometry, Float32BufferAttribute, BoxGeometry} = await import('three')
-  const {mergeGeometries} = await import('three/addons/utils/BufferGeometryUtils.js')
-  const block = model.buildingMesh({rings:[ring],height:8}, -3)
-  const roof = model.buildingMesh({rings:[ring],height:10,roof:{shape:'hipped',height:2}}, -3)
-  const faces = new BufferGeometry()
-  faces.setAttribute('position',new Float32BufferAttribute([
-    0,0,0, 1,0,0, 0,1,0,
-    1,0,0, 0.00004,0,0, 0,-1,0,
-    0,0,0, 1,0,0, 0,0,1,
-    2,0,0, 2,0,0, 3,1,0
-  ],3))
-  for (const geometry of [block,roof,mergeGeometries([block,block.clone().translate(10,0,0),roof]),faces,new BoxGeometry()]) {
-    const expected = new EdgesGeometry(geometry,25)
-    expect(model.buildingEdges(geometry).attributes.position.array).toEqual(expected.attributes.position.array)
-  }
-})
-
 test('overlapping parts count each coverage sample once at the 85% threshold', () => {
   const part = (width,depth) => ({part:true,height:9,ring:[[0,0],[width,0],[width,depth],[0,depth]]})
   const lower = part(10,4.8)
