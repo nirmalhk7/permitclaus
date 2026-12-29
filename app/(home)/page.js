@@ -1,9 +1,9 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import Property from './Property'
-import { HolidayScene, Ornament, Snow } from './Holiday'
-import Skyline from './Skyline'
+import Property from '../Property'
+import { HolidayScene, Ornament, Snow } from '../Holiday'
+import Skyline from '../Skyline'
 
 const views = ['Aerial', 'Streets', '3D']
 const noMatches = 'No matches. Enter a San Francisco address and check the ZIP code.'
@@ -16,7 +16,7 @@ function pushLocation(row, mode) {
   if (url.href !== window.location.href) window.history.pushState(null, '', url)
 }
 
-export default function ParcelSearch() {
+export default function Home() {
   const [query, setQuery] = useState('')
   const [matches, setMatches] = useState([])
   const [active, setActive] = useState(-1)
