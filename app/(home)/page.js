@@ -1,9 +1,9 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import Property from './Property'
-import { HolidayScene, Ornament, Snow } from './Holiday'
-import Skyline from './Skyline'
+import Property from '../Property'
+import { HolidayScene, Ornament, Snow } from '../Holiday'
+import Skyline from '../Skyline'
 
 const views = ['Aerial', 'Streets', '3D']
 const noMatches = 'No matches. Enter a San Francisco address and check the ZIP code.'
@@ -163,6 +163,10 @@ export default function Home() {
         </div>
       </form>
       {place && <HolidayScene />}
+      {!place && <div className="home-guide">
+        <p>Explore San Francisco parcels, zoning and surrounding buildings.</p>
+        <a href="/guide">How to research a San Francisco parcel</a>
+      </div>}
     </header>
     {place && <section>
       <div className="details">

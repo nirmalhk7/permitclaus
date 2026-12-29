@@ -1,4 +1,5 @@
 import { reconcileEvidence } from '../evidence/reconcile.mjs'
+import { safeRuleEvidence, supportedRule } from './reviewed-rule.mjs'
 
 export const evidenceRevision = project => project.id+'-'+(project.revision+1)
 
@@ -33,7 +34,7 @@ export function saveEvidence(project, incoming, asOf = new Date().toISOString())
   if (prior?.sources.rule?.effectiveVersion && !sources.rule?.effectiveVersion) sources.rule = prior.sources.rule
   const next = revisionEvidence(project,sources,prior?.dispositions ?? [],asOf)
   if (prior && material(next.evidence) === material(prior)) {
-    return {...project,evidence:reconcileEvidence({...prior,sources,asOf,prior:prior.previous})}
+    return {...project,evidence:reconcileEvidence({...prior,revision:project.id+'-'+project.revision,sources,asOf,prior:prior.previous})}
   }
   return next
 }
@@ -50,19 +51,19 @@ export function saveDisposition(project, disposition, asOf = new Date().toISOStr
 export function currentEvidence(project, asOf = new Date().toISOString()) {
   const report = project.evidence
   if (!report) return null
-  return reconcileEvidence({...report,prior:report.previous,asOf})
+  const safe = safeRuleEvidence(report)
+  return reconcileEvidence({...safe,prior:safe.previous,asOf})
 }
 
 export function saveYardRule(project, rule, asOf = new Date().toISOString()) {
   const evidence = project.evidence
-  if (!evidence) throw new Error('Load the parcel evidence before recording a controlling rule.')
-  let source
-  try { source = new URL(rule.sourceUrl) } catch { throw new Error('Enter a valid controlling source URL.') }
-  const officialSource = ['sfplanning.org','sfplanninggis.org','sf.gov','sfgov.org','codelibrary.amlegal.com']
-    .some(domain => source.hostname === domain || source.hostname.endsWith('.'+domain))
-  if (source.protocol !== 'https:' || !officialSource || !rule.sourceLabel.trim() || !rule.version.trim() ||
+  if (!evidence || evidence.parcelId !== project.parcel.blockLot || evidence.revision !== project.id+'-'+project.revision) throw new Error('Load current evidence for this parcel and project revision before recording a controlling rule.')
+  // This exact section is the only reviewed source supported by this narrow exercise.
+  // The professional's review and rationale remain necessary; the URL does not establish applicability.
+  const reviewedSection = supportedRule(rule.sourceUrl,rule.sourceLabel)
+  if (!reviewedSection || !/^(?:§|section|sec\.?)\s*134$/i.test(rule.sourceLabel.trim()) || !rule.version.trim() ||
       !rule.controllingText.trim() || !rule.reviewer.trim() || !rule.rationale.trim()) {
-    throw new Error('Enter an official SF source, controlling provision, version, professional role and rationale.')
+    throw new Error('Provide the reviewed SF Planning Code § 134 source, version, text, professional role and applicability rationale.')
   }
   const date = new Date(rule.effectiveDate)
   if (!/^\d{4}-\d{2}-\d{2}$/.test(rule.effectiveDate) || !Number.isFinite(date.valueOf()) ||
