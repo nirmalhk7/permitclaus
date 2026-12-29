@@ -10,10 +10,11 @@ const cityHeight = 7
 
 test('terrain interpolates a slope and falls back when a grid has a hole', () => {
   const heights = new Map([['0,0',10],['1,0',20],['0,1',30],['1,1',40]])
-  expect(model.sampleGrid(heights, 0.25, 0.75)).toBe(27.5)
+  const heightAt = (x,y) => heights.get(x+','+y)
+  expect(model.sampleGrid(heightAt, 0.25, 0.75)).toBe(27.5)
   heights.delete('1,1')
-  expect(model.sampleGrid(heights, 0.25, 0.75)).toBeNull()
-  expect(model.sampleGrid(new Map(), 0, 0)).toBeNull()
+  expect(model.sampleGrid(heightAt, 0.25, 0.75)).toBeNull()
+  expect(model.sampleGrid(() => undefined, 0, 0)).toBeNull()
 })
 
 for (const shape of ['gabled', 'hipped']) {
@@ -264,4 +265,11 @@ test('all bundled city profiles have usable heights and ordered roof sections', 
     }
   }
   expect(ids.size).toBeGreaterThan(150000)
+})
+test('overlapping parts count each coverage sample once at the 85% threshold', () => {
+  const part = (width,depth) => ({part:true,height:9,ring:[[0,0],[width,0],[width,depth],[0,depth]]})
+  const lower = part(10,4.8)
+  const sections = upper => model.buildingSections([[ring]],cityHeight,[lower,upper])
+  expect(sections(part(4,5.4))).toEqual([{rings:[ring],height:cityHeight}])
+  expect(sections(part(5,5.4)).map(row=>row.height)).toEqual([9,9])
 })

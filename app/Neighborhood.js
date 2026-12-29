@@ -56,7 +56,7 @@ function draw(canvas, place, boundary, buildings, details) {
     const polygons = geo.type === 'Polygon' ? [geo.coordinates] : geo.coordinates
     return polygons.map(polygon=>polygon.map(ring=>ring.slice(0,-1).map(point)))
   }
-  const elevation = (x,z)=>sampleGrid(details.heights,(longitude+x/east)*gridScale,(latitude-z/north)*gridScale)
+  const elevation = (x,z)=>sampleGrid(details.heightAt,(longitude+x/east)*gridScale,(latitude-z/north)*gridScale)
   const origin = elevation(0,0)
   const hasTerrain = origin !== null
   const groundHeight = (x,z)=>hasTerrain ? (elevation(x,z) ?? origin)-origin : 0

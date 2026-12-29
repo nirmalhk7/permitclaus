@@ -4,15 +4,14 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 export const blockSize = 100
 export const gridScale = 10000
 
-export function sampleGrid(heights, x, y) {
+export function sampleGrid(heightAt, x, y) {
   if (Math.abs(x - Math.round(x)) < 1e-7) x = Math.round(x)
   if (Math.abs(y - Math.round(y)) < 1e-7) y = Math.round(y)
   const left = Math.floor(x)
   const bottom = Math.floor(y)
   const right = Math.ceil(x)
   const top = Math.ceil(y)
-  const corners = [[left,bottom],[right,bottom],[left,top],[right,top]]
-  const values = corners.map(([column,row])=>heights.get(column+','+row))
+  const values = [heightAt(left,bottom),heightAt(right,bottom),heightAt(left,top),heightAt(right,top)]
   if (!values.every(Number.isFinite)) return null
   const east = x - left
   const north = y - bottom
@@ -34,8 +33,8 @@ export function ringBounds(ring) {
 function inside([x,z], ring) {
   let hit = false
   for (let i = 0, j = ring.length - 1; i < ring.length; j=i++) {
-    const [a,b] = ring[i]
-    const [c,d] = ring[j]
+    const start = ring[i], end = ring[j]
+    const a = start[0], b = start[1], c = end[0], d = end[1]
     if ((b > z) !== (d > z) && x < a + (c-a)*(z-b)/(d-b)) hit = !hit
   }
   return hit

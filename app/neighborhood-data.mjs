@@ -14,7 +14,7 @@ async function terrainAsset(key, signal) {
   const stream = response.body.pipeThrough(new DecompressionStream('gzip'))
   const buffer = await new Response(stream).arrayBuffer()
   if (buffer.byteLength !== blockSize**2*2) throw new Error('Invalid terrain grid')
-  return [key,new DataView(buffer)]
+  return new DataView(buffer)
 }
 
 async function loadProfiles(longitude,latitude,signal) {
@@ -46,7 +46,7 @@ export async function loadNeighborhoodData(place, signal) {
     }
     const tasks = [loadProfiles(longitude,latitude,signal).then(rows=>{ profiles = rows })]
     for (const key of keys) {
-      if (index.terrain.includes(key)) tasks.push(terrainAsset(key,signal).then(([key,grid])=>heights.set(key,grid)))
+      if (index.terrain.includes(key)) tasks.push(terrainAsset(key,signal).then(grid=>heights.set(key,grid)))
       if (index.buildings.includes(key)) tasks.push(fetchAsset('osm-'+key+'.json',signal)
         .then(response=>response.json())
         .then(features=>features.forEach(feature=>buildings.set(feature.id,feature))))
@@ -58,14 +58,11 @@ export async function loadNeighborhoodData(place, signal) {
   return {
     profiles,
     features:[...buildings.values()],
-    heights:{
-      get(key) {
-        const [x,y] = key.split(',').map(Number)
-        const bx = Math.floor(x/blockSize), by = Math.floor(y/blockSize)
-        const index = (y-by*blockSize)*blockSize + x-bx*blockSize
-        const height = heights.get(bx+'_'+by)?.getInt16(index*2,true)
-        return height === noData || height === undefined ? undefined : height/10
-      }
+    heightAt(x,y) {
+      const bx = Math.floor(x/blockSize), by = Math.floor(y/blockSize)
+      const index = (y-by*blockSize)*blockSize + x-bx*blockSize
+      const height = heights.get(bx+'_'+by)?.getInt16(index*2,true)
+      return height === noData || height === undefined ? undefined : height/10
     }
   }
 }
