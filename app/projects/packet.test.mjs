@@ -32,3 +32,45 @@ test('stale references and missing sources remain open questions', () => {
   const html = renderPacket(project,{createdAt:'2028-01-01T00:00:00Z', sources:[]})
   assert.match(html,/Verify current agency guidance/)
 })
+
+test('packet does not link an unsupported legacy jurisdiction as controlling evidence', () => {
+  const chicago = 'https://codelibrary.amlegal.com/codes/chicago/latest/chicago_il/0-0-0-18322'
+  const report = {parcelId:project.parcel.blockLot,revision:'project-1-3',pilot:'residential-pilot',questions:[],sources:{rule:{url:chicago,datasetOrSection:'§ 134',status:'matched',scope:'reviewed',values:[],effectiveVersion:{version:'1',effectiveDate:'2026-01-01'}}}}
+  const packet = renderPacket(project,{createdAt:date,evidence:report})
+  assert.doesNotMatch(packet,/codes\/chicago/)
+  assert.match(packet,/Unverified legacy rule/)
+  assert.equal(report.sources.rule.url,chicago)
+})
+
+test('unversioned public guidance remains visible without becoming a controlling rule', () => {
+  const guidance = {url:'https://sfplanning.org/zoning',datasetOrSection:'Zoning guidance',status:'matched',scope:'general guidance',values:[],effectiveVersion:null}
+  const report = {parcelId:project.parcel.blockLot,revision:'project-1-3',pilot:'residential-pilot',questions:[],sources:{rule:guidance}}
+  const packet = renderPacket(project,{createdAt:date,evidence:report})
+  assert.match(packet,/href="https:\/\/sfplanning.org\/zoning"/)
+  assert.match(packet,/Zoning guidance/)
+  assert.doesNotMatch(packet,/Unverified legacy rule/)
+})
+
+test('comparison and packet use the same area and plan evidence', async () => {
+  const { compareOptions, footprintEvidence, saveOptions } = await import('./options.mjs')
+  const yard = {additionWidth:180, additionDepth:120, additionLeft:40, rule:{}, planReference:'A1 rev A'}
+  const draft = {...project, rearYard:yard}
+  const save = (footprint, gain, reference) => saveOptions(draft,{
+    additionFootprint:footprint, additionNet:gain, additionPlanReference:reference,
+  })
+  const matched = save('150','130','A1 rev A')
+  const mismatch = save('360','320','A1 rev A')
+  const stale = {...matched, rearYard:{...yard, planReference:'A1 rev B'}}
+  const missing = save('150','130','')
+  for (const [saved,expected,gain] of [
+    [matched,/agree to 0.01 ft²/,130],
+    [mismatch,/150 ft².*360 ft².*Areas differ/,320],
+    [stale,/Plan evidence needs review/,130],
+    [missing,/Plan reference missing/,130],
+  ]) {
+    const finding = footprintEvidence(saved)
+    assert.match(finding, expected)
+    assert.ok(renderPacket(saved,{createdAt:date}).includes(finding))
+    assert.equal(compareOptions(saved)[1].gain,gain)
+  }
+})

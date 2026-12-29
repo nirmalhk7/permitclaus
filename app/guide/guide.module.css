@@ -1,0 +1,21 @@
+.guide {
+  width: min(100%, 48rem);
+  margin: 0 auto;
+  padding: clamp(1.5rem, 5vw, 4rem) clamp(1rem, 5vw, 2rem);
+  line-height: 1.65;
+}
+
+.guide h1 {
+  font-size: clamp(2rem, 6vw, 3.5rem);
+  line-height: 1.12;
+  margin: 1.5rem 0 1rem;
+}
+
+.guide h2 {
+  margin-top: 1.75rem;
+}
+
+.guide a {
+  text-decoration: underline;
+  text-underline-offset: .18em;
+}

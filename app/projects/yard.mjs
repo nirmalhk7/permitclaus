@@ -1,3 +1,4 @@
+import { supportedRule, safeRuleEvidence } from './reviewed-rule.mjs'
 import { maxMeasuredIn } from '../rear-yard/geometry.mjs'
 
 export const surveyFields = {
@@ -28,7 +29,7 @@ export function readYardInput(values) {
     .map(key => [key,String(values[key] || '').trim().slice(0,1000)]))
   const measurementRef = String(values.measurementRef || '').trim().slice(0,200)
   if (!measurementRef) throw new Error('Cite the survey and how the front and rear edges were identified.')
-  return {...dimensions,measurementRef,noOther:Boolean(values.noOther),interior:true,rule:{...rule,requiredYardIn:dimensions.requiredYardIn}}
+  return {...dimensions,measurementRef,planReference:String(values.planReference ?? '').trim().slice(0,200),noOther:Boolean(values.noOther),interior:true,rule:{...rule,requiredYardIn:dimensions.requiredYardIn}}
 }
 
 export const measuredHouseKey = facts => JSON.stringify(['houseWidth','houseDepth','buildings','attachment']
@@ -37,11 +38,11 @@ export const measuredHouseKey = facts => JSON.stringify(['houseWidth','houseDept
 export function createYardCase(project,evidence) {
   const yard = project.rearYard
   if (!yard) return null
-  const report = evidence?.parcelId === project.parcel.blockLot ? evidence : null
+  const report = evidence?.parcelId === project.parcel.blockLot ? safeRuleEvidence(evidence) : null
   const zoning = report?.sources.zoning?.values ?? []
   const ready = report?.pilot === 'residential-pilot' && report.questions.every(question => !question.open)
   const rule = report?.sources.rule?.effectiveVersion
-  const matchesRule = rule?.version === yard.rule.version && rule?.effectiveDate === yard.rule.effectiveDate
+  const matchesRule = supportedRule(yard.rule.sourceUrl,yard.rule.sourceLabel) && rule?.version === yard.rule.version && rule?.effectiveDate === yard.rule.effectiveDate && supportedRule(report?.sources.rule?.url,report?.sources.rule?.datasetOrSection)
   const staleHouse = yard.measuredHouse !== undefined && yard.measuredHouse !== measuredHouseKey(project.conditions?.facts)
   const front = [[0,0],[yard.lotWidth,0]]
   const rear = [[0,yard.lotDepth],[yard.lotWidth,yard.lotDepth]]
