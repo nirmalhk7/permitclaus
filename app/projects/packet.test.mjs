@@ -28,6 +28,11 @@ test('unsupported use only exports scope and referral', () => {
   assert.doesNotMatch(html,/180 ft²|Department of Building Inspection|candidate options/i)
 })
 
+test('keeps missing cost sources unknown for both options and in the packet', () => {
+  const html = renderPacket(project,{createdAt:date})
+  assert.equal((html.match(/Cost and budget · Unknown · no cost source recorded\./g) ?? []).length,2)
+})
+
 test('stale references and missing sources remain open questions', () => {
   const html = renderPacket(project,{createdAt:'2028-01-01T00:00:00Z', sources:[]})
   assert.match(html,/Verify current agency guidance/)
