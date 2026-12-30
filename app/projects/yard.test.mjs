@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { assessRearYard } from '../rear-yard/geometry.mjs'
 import { createYardCase, readYardInput } from './yard.mjs'
 import { decisionChecks } from './options.mjs'
+import { renderPacket } from './packet.mjs'
 
 const dimensions = {
   lotWidth:'300',lotDepth:'1000',houseLeft:'0',houseFront:'50',houseWidth:'300',houseDepth:'530',
@@ -48,4 +49,26 @@ test('equivalent default HTTPS port remains valid through yard evaluation', () =
   const input = readYardInput({...dimensions,sourceUrl:dimensions.sourceUrl.replace('amlegal.com/','amlegal.com:443/')})
   const caseData = createYardCase({...project,rearYard:input},report)
   assert.equal(assessRearYard(caseData,caseData.original).overlapIn,24)
+})
+
+
+test('withholds a yard result when measured house depth conflicts with the survey', () => {
+  const fact = value => ({value,source:'site',date:'2026-12-20',confidence:'measured'})
+  const facts = {houseWidth:fact(300),houseDepth:fact(500)}
+  const surveyed = readYardInput({...dimensions,houseDepth:'530'})
+  const matching = createYardCase({...project,conditions:{facts:{...facts,houseDepth:fact(530)}},rearYard:surveyed},report)
+  assert.equal(assessRearYard(matching,matching.original).overlapIn,24)
+
+  const conflict = createYardCase({...project,conditions:{facts},rearYard:surveyed},report)
+  assert.equal(assessRearYard(conflict,conflict.original).status,'withheld')
+  assert.match(assessRearYard(conflict,conflict.original).missing.join(' '),/Reconcile measured house dimensions/i)
+  assert.doesNotMatch(renderPacket({...project,goal:{existingUse:'home',intendedUse:'same',area:200,priority:'yard'},conditions:{facts},rearYard:surveyed}, {createdAt:'2026-12-22T12:00:00Z',evidence:report}), /<svg role="img"/)
+})
+
+test('keeps a resaved conflicting survey withheld until existing conditions match', () => {
+  const fact = value => ({value,source:'site',date:'2026-12-20',confidence:'measured'})
+  const initial = {...project,conditions:{facts:{houseWidth:fact(300),houseDepth:fact(530)}},rearYard:readYardInput(dimensions)}
+  const resaved = {...initial,revision:6,conditions:{facts:{houseWidth:fact(300),houseDepth:fact(500)}},rearYard:initial.rearYard}
+  const yard = createYardCase(resaved,report)
+  assert.equal(assessRearYard(yard,yard.original).status,'withheld')
 })

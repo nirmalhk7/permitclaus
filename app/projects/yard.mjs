@@ -43,7 +43,10 @@ export function createYardCase(project,evidence) {
   const ready = report?.pilot === 'residential-pilot' && report.questions.every(question => !question.open)
   const rule = report?.sources.rule?.effectiveVersion
   const matchesRule = supportedRule(yard.rule.sourceUrl,yard.rule.sourceLabel) && rule?.version === yard.rule.version && rule?.effectiveDate === yard.rule.effectiveDate && supportedRule(report?.sources.rule?.url,report?.sources.rule?.datasetOrSection)
-  const staleHouse = yard.measuredHouse !== undefined && yard.measuredHouse !== measuredHouseKey(project.conditions?.facts)
+  const facts = project.conditions?.facts
+  const measuredWidth = facts?.houseWidth?.source === 'site' && facts.houseWidth.confidence === 'measured' ? facts.houseWidth.value : null
+  const measuredDepth = facts?.houseDepth?.source === 'site' && facts.houseDepth.confidence === 'measured' ? facts.houseDepth.value : null
+  const houseConflict = measuredWidth !== null && measuredWidth !== yard.houseWidth || measuredDepth !== null && measuredDepth !== yard.houseDepth
   const front = [[0,0],[yard.lotWidth,0]]
   const rear = [[0,yard.lotDepth],[yard.lotWidth,yard.lotDepth]]
   return {
@@ -57,7 +60,8 @@ export function createYardCase(project,evidence) {
       units:'survey-local-inches', parcelRingIn:[front[0],front[1],rear[1],rear[0]],
       orientation:{frontEdgeIn:front,rearEdgeIn:rear,evidenceRef:yard.measurementRef},
       house:{minX:yard.houseLeft,maxX:yard.houseLeft+yard.houseWidth,minY:yard.houseFront,maxY:yard.houseFront+yard.houseDepth},
-      otherStructures:yard.noOther ? [] : null,structuresVerified:yard.noOther && !staleHouse,
+      otherStructures:yard.noOther ? [] : null,structuresVerified:yard.noOther && !houseConflict,
+      measurementConflict:houseConflict,
       measurementRef:yard.measurementRef,
     },
     rule:matchesRule ? yard.rule : null,
