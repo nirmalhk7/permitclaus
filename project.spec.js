@@ -144,6 +144,44 @@ test('compares usable gain, keeps both options, and reopens a stale choice', asy
   await expect(conversion).toContainText('20 ft² short of goal')
 })
 
+test('preserves an owner-reported garage area without treating it as a measurement', async ({page}) => {
+  const address = '100 Synthetic Survey Way'
+  await page.route('**/api/search?**',route => route.fulfill({json:[{
+    address,eas_baseid:'990000001',parcel_number:'9999001',latitude:'37.725',longitude:'-122.406',exact:true,
+  }]}))
+  await page.goto(home+'/?address='+encodeURIComponent(address)+'&id=990000001')
+  await fillBrief(page,'200')
+  await brief(page).getByRole('button',{name:'Save brief'}).click()
+  const conditions = page.getByRole('region',{name:'Existing conditions'})
+  const field = 'Garage net usable area (ft²)'
+  await fillFact(conditions,field,'180')
+  await conditions.getByLabel(field+' source',{exact:true}).selectOption('owner')
+  await conditions.getByLabel(field+' confidence',{exact:true}).selectOption('reported')
+  await conditions.getByRole('button',{name:'Save existing conditions'}).click()
+  await expect(brief(page)).toContainText('Existing conditions saved')
+  const comparison = page.getByRole('region',{name:'Option comparison'})
+  const estimate = comparison.getByLabel('Estimated conversion net gain (ft²)')
+  const save = comparison.getByRole('button',{name:'Save comparison'})
+  await estimate.fill('190')
+  await save.click()
+  await expect(brief(page)).toContainText('Comparison saved')
+  await page.reload()
+  const question = 'Measure the net area available for conversion.'
+  await expect(conditions).toContainText(question)
+  await expect(conditions.getByLabel(field,{exact:true})).toHaveValue('180')
+  await expect(estimate).toHaveValue('190')
+  await expect(comparison.getByRole('article',{name:'Attached garage conversion'})).toContainText('190 ft² · 10 ft² short of goal')
+  await save.click()
+  await expect(brief(page)).toContainText('Comparison saved')
+  const [packet] = await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Download review packet'}).click()])
+  const contents = await require('node:fs/promises').readFile(await packet.path(),'utf8')
+  expect(contents).toContain('Measured garage net area Unknown')
+  expect(contents).toContain('Estimated net gain 190 ft²')
+  expect(contents).toContain('180 · Owner report · 2026-12-20 · Reported, needs verification')
+  expect(contents).toContain(question)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+})
+
 test('preserves a packet downloaded in another tab when saving a changed goal', async ({page,context}) => {
   await page.goto(home + residence)
   await fillBrief(page,'200')

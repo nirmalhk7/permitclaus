@@ -1,4 +1,4 @@
-import { assessConditions } from './conditions.mjs'
+import { assessConditions, siteMeasurement } from './conditions.mjs'
 import { assessRearYard } from '../rear-yard/geometry.mjs'
 import { createYardCase } from './yard.mjs'
 
@@ -79,12 +79,12 @@ export function decisionChecks(project, evidence, options = compareOptions(proje
   if (!options.length) return []
   const [conversion, addition] = options
   const target = project.goal.area
-  const garage = project.conditions?.facts?.garageNet
+  const garage = siteMeasurement(project.conditions?.facts?.garageNet)
   const checks = []
-  if (garage?.source === 'site' && garage.confidence === 'measured' && garage.value < target) {
+  if (garage !== null && garage < target) {
     const alternative = addition.gain >= target
       ? ' The rear-addition estimate reaches the area goal at '+area(addition.gain)+'.' : ''
-    checks.push('The measured garage has '+area(garage.value)+' of net space against a '+area(target)+
+    checks.push('The measured garage has '+area(garage)+' of net space against a '+area(target)+
       ' goal. This conversion cannot supply the full area within that measured space.'+alternative)
   } else if (conversion.gain !== null && addition.gain !== null && (conversion.gain >= target) !== (addition.gain >= target)) {
     const [above, below] = conversion.gain >= target ? [conversion, addition] : [addition, conversion]
