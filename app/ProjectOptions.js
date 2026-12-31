@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { nextEvidence } from './projects/next-evidence.mjs'
-import { compareOptions, currentChoice, decisionChecks, footprintEvidence, optionFields, optionNames } from './projects/options.mjs'
+import { compareOptions, currentChoice, decisionChecks, footprintEvidence, needsAdditionRectangleReview, optionFields, optionNames } from './projects/options.mjs'
 
 function OptionCard({option}) {
   const ft = value => value === null ? 'Unknown' : value.toLocaleString('en-US')+' ft²'
@@ -36,6 +36,13 @@ export default function ProjectOptions({project,evidence,onSave}) {
   const rangeValues = range.min !== '' && range.max !== '' ? {min:Number(range.min),max:Number(range.max)} : null
   const next = nextEvidence(project, evidence, rangeValues)
   const changeEstimate = key => event => setEstimates(current => ({...current,[key]:event.target.value}))
+  const recheckAddition = project.rearYard && project.options?.estimates?.additionFootprint != null &&
+    needsAdditionRectangleReview(project)
+  function saveComparison(event) {
+    event.preventDefault()
+    const confirmAddition = event.currentTarget.elements.namedItem('confirmAddition')?.checked === true
+    onSave({...estimates,selected:current.selected,reason:current.reason,confirmAddition})
+  }
   return <section aria-label="Option comparison" className="project-section">
     <h3>Compare two options</h3>
     {options.length ? <>
@@ -48,11 +55,14 @@ export default function ProjectOptions({project,evidence,onSave}) {
       </section>}
       <div className="project-options">{options.map(option => <OptionCard key={option.id} option={option}/>)}</div>
       <p>{footprintEvidence(project)}</p>
-      <form onSubmit={event => {event.preventDefault();onSave({...estimates,selected:current.selected,reason:current.reason})}}>
+      <form onSubmit={saveComparison}>
         <div className="project-fields">
           {Object.entries(optionFields).map(([key,label]) =>
             <label key={key}>{label}<input value={estimates[key] ?? ''} inputMode="decimal" onChange={changeEstimate(key)} placeholder="Unknown"/></label>)}
           <label>Estimated footprint plan sheet and revision<input value={estimates.additionPlanReference ?? ''} onChange={changeEstimate('additionPlanReference')} maxLength={200}/></label>
+          {recheckAddition && <label className="project-check" key={project.rearYard.revision}>
+            <input name="confirmAddition" type="checkbox"/> I checked the addition estimate against this modeled rectangle and plan revision
+          </label>}
           <label>Option to investigate<select value={current.selected} onChange={changeDecision('selected')}>
             <option value="">Undecided</option>
             {Object.entries(optionNames).map(([key,label]) => <option key={key} value={key}>{label}</option>)}

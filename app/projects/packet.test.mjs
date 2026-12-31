@@ -56,7 +56,7 @@ test('comparison and packet use the same area and plan evidence', async () => {
   const yard = {additionWidth:180, additionDepth:120, additionLeft:40, rule:{}, planReference:'A1 rev A'}
   const draft = {...project, rearYard:yard}
   const save = (footprint, gain, reference) => saveOptions(draft,{
-    additionFootprint:footprint, additionNet:gain, additionPlanReference:reference,
+    additionFootprint:footprint, additionNet:gain, additionPlanReference:reference, confirmAddition:true,
   })
   const matched = save('150','130','A1 rev A')
   const mismatch = save('360','320','A1 rev A')
