@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { confidenceLevels, factSources, saveConditions } from './conditions.mjs'
+import { recordScenarioReview } from './history.mjs'
 import { compareOptions, footprintEvidence, saveOptions } from './options.mjs'
 import { renderPacket } from './packet.mjs'
 
@@ -33,6 +34,32 @@ test('unsupported use only exports scope and referral', () => {
 test('keeps missing cost sources unknown for both options and in the packet', () => {
   const html = renderPacket(project,{createdAt:date})
   assert.equal((html.match(/Cost and budget · Unknown · no cost source recorded\./g) ?? []).length,2)
+})
+
+test('withholds a saved conversion that exceeds corrected gross area and keeps the underlying evidence', () => {
+  const measured = value => ({value,source:'site',confidence:'measured',date:'2026-12-20'})
+  const yard = {additionLeft:40,additionWidth:180,additionDepth:120,planReference:'A1 rev B',rule:{}}
+  const larger = saveConditions({...project,rearYard:yard},{garageGross:measured(220),garageNet:measured(210)})
+  const selected = saveOptions(larger,{
+    conversionNet:200,selected:'conversion',reason:'Keep the yard',
+    additionFootprint:150,additionNet:130,additionPlanReference:'A1 rev A',
+  })
+  const corrected = JSON.parse(JSON.stringify(saveConditions(selected,{garageGross:measured(120)})))
+  const packet = renderPacket(corrected,{createdAt:date})
+  assert.equal(corrected.options.estimates.conversionNet,200)
+  assert.equal(compareOptions(corrected)[0].gain,null)
+  assert.match(packet,/exceeds the measured garage gross area of 120 ft²/)
+  assert.match(packet,/Measured garage net area Unknown/)
+  assert.match(packet,/Garage gross area \(ft²\) · 120 · Site measurement or observation/)
+  assert.match(packet,/Measure the net area available for conversion/)
+  assert.match(packet,/Modeled plan: A1 rev B\. Estimated plan: A1 rev A/)
+  assert.match(packet,/Estimated net gain 130 ft²/)
+  assert.doesNotMatch(packet,/Estimated net gain 200 ft²/)
+
+  const legacy = {...corrected,options:{...corrected.options,choice:{...selected.options.choice,revision:corrected.revision}}}
+  assert.match(renderPacket(legacy,{createdAt:date}),/Preferred path<\/strong> Undecided/)
+  assert.throws(() => recordScenarioReview(legacy,{role:'Architect',date:'2026-12-20',next:'Review plans'},date),/Save a current option choice/)
+  assert.equal(compareOptions(saveOptions(corrected,{conversionNet:100}))[0].gain,100)
 })
 
 for (const [source, sourceLabel] of Object.entries(factSources)) {

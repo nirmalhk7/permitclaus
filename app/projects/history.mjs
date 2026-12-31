@@ -1,4 +1,5 @@
 import { conditionFields, confidenceLevels, factSources } from './conditions.mjs'
+import { currentChoice } from './options.mjs'
 import { surveyFields } from './yard.mjs'
 
 const ruleFor = project => project.evidence?.rule ?? project.evidence?.sources?.rule?.effectiveVersion ?? null
@@ -109,7 +110,7 @@ export function appendRevision(previous, next, at = new Date().toISOString()) {
 }
 
 export function recordScenarioReview(project,{role,date,next}, now = new Date().toISOString()) {
-  if (project.options?.choice?.revision !== project.revision) throw new Error('Save a current option choice before recording professional review.')
+  if (!currentChoice(project)) throw new Error('Save a current option choice before recording professional review.')
   const parsed = new Date(date)
   if (!role?.trim() || !next?.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(parsed.valueOf()) ||
       parsed.toISOString().slice(0,10) !== date || date > now.slice(0,10)) {

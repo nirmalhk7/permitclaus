@@ -1,8 +1,30 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { compareOptions, currentChoice, footprintEvidence, saveOptions } from './options.mjs'
+import { saveConditions } from './conditions.mjs'
 
 const project = {id:'test',revision:2,goal:{area:200,priority:'parking'},conditions:{facts:{garageNet:{value:210,source:'site'}}}}
+
+const garageFact = (value, source = 'site', confidence = 'measured') => ({value,source,confidence,date:'2026-12-20'})
+
+for (const [label, garageGross, garageNet, upperBound] of [
+  ['measured gross and unknown net', garageFact(120), undefined, 120],
+  ['measured gross and reported net', garageFact(120), garageFact(100,'owner','reported'), 120],
+  ['measured gross and estimated net', garageFact(120), garageFact(100,'site','estimate'), 120],
+  ['measured net is stronger', garageFact(120), garageFact(110), 110],
+  ['measured net without gross', undefined, garageFact(110), 110],
+  ['reported gross', garageFact(120,'owner','reported'), undefined, null],
+  ['estimated gross', garageFact(120,'site','estimate'), undefined, null],
+]) {
+  test('applies the conversion area limit for '+label, () => {
+    const saved = saveConditions(project,{garageGross,garageNet})
+    const allowed = upperBound ?? 200
+    assert.equal(compareOptions(saveOptions(saved,{conversionNet:allowed}))[0].gain,allowed)
+    const over = {conversionNet:allowed+0.01}
+    if (upperBound !== null) assert.throws(() => saveOptions(saved,over),/exceeds the measured garage/)
+    else assert.equal(saveOptions(saved,over).options.estimates.conversionNet,over.conversionNet)
+  })
+}
 
 test('preserves a stale addition binding until the modeled rectangle is explicitly reviewed', () => {
   const rearYard = {additionLeft:40,additionWidth:180,additionDepth:120,planReference:'A1 rev A'}

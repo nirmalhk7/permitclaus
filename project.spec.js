@@ -144,7 +144,7 @@ test('compares usable gain, keeps both options, and reopens a stale choice', asy
   await expect(conversion).toContainText('20 ft² short of goal')
 })
 
-test('preserves an owner-reported garage area without treating it as a measurement', async ({page}) => {
+async function openSyntheticBrief(page) {
   const address = '100 Synthetic Survey Way'
   await page.route('**/api/search?**',route => route.fulfill({json:[{
     address,eas_baseid:'990000001',parcel_number:'9999001',latitude:'37.725',longitude:'-122.406',exact:true,
@@ -152,6 +152,10 @@ test('preserves an owner-reported garage area without treating it as a measureme
   await page.goto(home+'/?address='+encodeURIComponent(address)+'&id=990000001')
   await fillBrief(page,'200')
   await brief(page).getByRole('button',{name:'Save brief'}).click()
+}
+
+test('preserves an owner-reported garage area without treating it as a measurement', async ({page}) => {
+  await openSyntheticBrief(page)
   const conditions = page.getByRole('region',{name:'Existing conditions'})
   const field = 'Garage net usable area (ft²)'
   await fillFact(conditions,field,'180')
@@ -179,6 +183,47 @@ test('preserves an owner-reported garage area without treating it as a measureme
   expect(contents).toContain('Estimated net gain 190 ft²')
   expect(contents).toContain('180 · Owner report · 2026-12-20 · Reported, needs verification')
   expect(contents).toContain(question)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+})
+
+test('reopens a conversion estimate after correction of the measured gross garage area', async ({page}) => {
+  await openSyntheticBrief(page)
+  const conditions = page.getByRole('region',{name:'Existing conditions'})
+  const gross = 'Garage gross area (ft²)'
+  const net = 'Garage net usable area (ft²)'
+  const saveConditions = conditions.getByRole('button',{name:'Save existing conditions'})
+  await fillFact(conditions,gross,'220')
+  await fillFact(conditions,net,'210')
+  await saveConditions.click()
+  const comparison = page.getByRole('region',{name:'Option comparison'})
+  const estimate = comparison.getByLabel('Estimated conversion net gain (ft²)')
+  const save = comparison.getByRole('button',{name:'Save comparison'})
+  await estimate.fill('200')
+  await comparison.getByLabel('Option to investigate').selectOption('conversion')
+  await comparison.getByLabel('Reason for this choice').fill('Keep the yard')
+  await save.click()
+  const card = comparison.getByRole('article',{name:'Attached garage conversion'})
+  await expect(card).toContainText('Meets area goal')
+  await conditions.getByText('Edit existing conditions').click()
+  await conditions.getByLabel(gross,{exact:true}).fill('120')
+  await conditions.getByLabel(net,{exact:true}).clear()
+  await saveConditions.click()
+  await page.reload()
+  const limit = 'exceeds the measured garage gross area of 120 ft²'
+  await expect(estimate).toHaveValue('200')
+  await expect(card).toContainText(limit)
+  await expect(card).not.toContainText('Meets area goal')
+  await save.click()
+  await expect(brief(page).getByText('Unsaved. Conversion net gain '+limit+'.',{exact:true})).toBeVisible()
+  const [packet] = await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Download review packet'}).click()])
+  const contents = await require('node:fs/promises').readFile(await packet.path(),'utf8')
+  expect(contents).toContain(limit)
+  expect(contents).toContain('Measured garage net area Unknown')
+  expect(contents).toContain('Preferred path</strong> Undecided')
+  await estimate.fill('120')
+  await save.click()
+  await expect(card).toContainText('120 ft² · 80 ft² short of goal')
+  await expect(conditions).toContainText('Measure the net area available for conversion.')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
 })
 
