@@ -1,3 +1,4 @@
+import { replyLog, outcomes } from './replies.mjs'
 import { dataset, recordsOffice } from './filings.mjs'
 import { pathway, routes, processGuide } from './pathway.mjs'
 import { existingUses, intendedUses, priorities } from './brief.mjs'
@@ -41,6 +42,7 @@ export function packetContext(project,parcel,evidence,asOf) {
   const review = completedCheck(project.scenarioReview,project.revision,day)
   const plan = pathway(project,evidence,day,parcel)
   return JSON.stringify([
+    replyLog(project,plan,day).current.map(row=>row.number),
     scope, review?.recordedAt, plan?.checked, plan?.route, plan?.warnings,
     agencySources.map(source=>[source.checked,currentGuidance(source,asOf)]),
     evidence?.questions.map(q=>[q.code,q.open]),
@@ -104,6 +106,15 @@ function observationConfidence(fact, day) {
   return usableObservationDate(fact.date,day) ? confidence : 'Date pending verification · Recorded confidence '+confidence
 }
 
+function replyContents(entries) {
+  const rows = entries.map(row=>{
+    if (row.share !== true) return row.status === 'recorded' ? '' : '<li>'+html(outcomes[row.status])+' · '+html(row.label)+'</li>'
+    const line = [row.agency,row.channel,row.date,outcomes[row.status],row.label,row.summary].join(' · ')
+    return '<li>'+html(line)+'</li>'
+  }).join('')
+  return rows ? '<h3>Agency follow-up</h3><p>Owner-reported, unverified. No approval established.</p><ul>'+rows+'</ul>' : ''
+}
+
 function preparation(plan) {
   if (!plan) return ''
   const route = routes[plan.route]+(plan.contact ? ' · Owner reports Planning response on '+plan.contact : '')
@@ -128,6 +139,7 @@ function assessmentContents(project, {createdAt,sources,report,assessment,day}) 
   const options = compareOptions(project,day).map(option => '<article><h3>'+html(option.name)+'</h3><p>Estimated net gain '+
     html(ft(option.gain))+' · Added footprint '+html(ft(option.footprint))+'</p><p>'+html(option.yard)+
     '</p><p>'+html(option.evidence)+'</p><p>Cost and budget · '+html(option.costEvidence)+'</p><p>'+html(option.question)+' <strong>'+html(option.reviewer)+'</strong></p></article>').join('')
+  const plan = pathway(project,report,day)
   const next = nextEvidence(project,report,null,day)
   const steps = tasksFor(choice,sources,createdAt).map(task => '<li><strong>'+html(task.agency)+'</strong> · Open'+
     '<dl><dt>Trigger</dt><dd>'+html(task.trigger)+'</dd><dt>Responsible role</dt><dd>'+html(task.owner)+
@@ -149,7 +161,7 @@ function assessmentContents(project, {createdAt,sources,report,assessment,day}) 
     (facts ? '<ul>'+facts+'</ul>' : '<p>Measurements pending.</p>')+
     '<h2>Candidate options</h2>'+options+'<p>'+html(footprintEvidence(project))+'</p>'+
     '<p><strong>Preferred path</strong> '+html(choice ? optionNames[choice.option] : 'Undecided')+'</p>'+
-    preparation(pathway(project,report,day))+yardDiagram(project,report,day)+'<h2>Next evidence decision</h2><p>'+html(next.fact)+'</p><p>Responsible: '+html(next.role)+' · Source: '+html(next.source)+' · Dependency: '+html(next.dependency)+'</p><p>Review route, fees and timing remain unknown until the agencies confirm the scope.</p><h2>Checklist and document gaps</h2><p>Professional preparation and potential city review steps. Ask the agencies to confirm requirements for this case.</p>'+
+    preparation(plan)+replyContents(replyLog(project,plan,day).current)+yardDiagram(project,report,day)+'<h2>Next evidence decision</h2><p>'+html(next.fact)+'</p><p>Responsible: '+html(next.role)+' · Source: '+html(next.source)+' · Dependency: '+html(next.dependency)+'</p><p>Review route, fees and timing remain unknown until the agencies confirm the scope.</p><h2>Checklist and document gaps</h2><p>Professional preparation and potential city review steps. Ask the agencies to confirm requirements for this case.</p>'+
     '<ol>'+steps+'</ol><h2>Open questions</h2><ul>'+
     assessment.questions.map(question => '<li>Architect · '+html(question)+'</li>').join('')+
     questions.map(question => '<li>Permit coordinator · '+html(question)+'</li>').join('')+

@@ -45,9 +45,11 @@ function reversedEvents(row) {
   return days.some((day,index)=>index > 0 && day < days[index-1])
 }
 
+const dateWarning = 'Filing, issuance or completion dates are out of order. Confirm the event dates with DBI.'
+
 function quarantine(rows) {
   const reason = rows.some(reversedEvents)
-    ? 'Filing, issuance or completion dates are out of order. Confirm the event dates with DBI.'
+    ? dateWarning
     : statuses.ambiguous
   return {status:'ambiguous',rows:[],links:[],reason}
 }
@@ -104,7 +106,7 @@ export function attachFiling(project,id,purpose,version) {
   const links = saved.links.filter(link=>link.id !== id)
   if (purpose) {
     if (!Object.hasOwn(purposes,purpose)) throw new Error('Choose how this filing applies.')
-    links.push({id,purpose})
+    links.push({id,purpose,linkedAt:version+1})
   }
   return update(project,{...saved,links})
 }
@@ -127,11 +129,23 @@ export function filingSummary(saved) {
   return output
 }
 
+// Archived projects retain display lines only. Recheck the dates on each
+// original line, keeping the historical values even after a corrected search.
+function historical(entry) {
+  const conflict = entry.notes.some(note=>{
+    const dates = note.match(/ · Filed (\S+) · Reported issuance (\S+) · Reported completion (\S+)/)
+    if (!dates) return false
+    const [filed_date,issued_date,completed_date] = dates.slice(1).map(d=>d === 'unknown' ? '' : d)
+    return reversedEvents({filed_date,issued_date,completed_date})
+  })
+  return conflict ? {...entry,notes:[dateWarning,...entry.notes]} : entry
+}
+
 export function earlierFilings(project) {
-  const earlier = project.filingHistory ?? []
+  const earlier = (project.filingHistory ?? []).map(historical)
   const last = project.filings
   if (!last?.links.length || currentFilings(project)) return earlier
-  return [...earlier,{revision:last.revision,notes:notes(last)}]
+  return [...earlier,historical({revision:last.revision,notes:notes(last)})]
 }
 
 function notes(saved) {

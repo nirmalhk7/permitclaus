@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFilings } from '../api/filings/load.mjs'
-import { attachFiling, saveFilings, filingNotes } from './filings.mjs'
+import { attachFiling, saveFilings, earlierFilings, filingNotes } from './filings.mjs'
 import { renderPacket } from './packet.mjs'
 import { pathway } from './pathway.mjs'
 import { recordPacket, revisionStatus } from './history.mjs'
@@ -104,4 +104,17 @@ test('rechecks a previously attached filing when reopening a saved brief',()=>{
   assert.match(doc(legacy),/Confirm the event dates with DBI/)
   assert.doesNotMatch(doc(legacy),/F100/)
   assert.throws(()=>attachFiling(legacy,'R12','use',2))
+})
+
+test('history flags legacy contradictions after revision, repeated search or corrected source',()=>{
+  const valid = attachFiling(fetchRows([{...row,filed_date:'2026-04-02',issued_date:'2026-05-01'}]),'R12','work',1)
+  const legacy = structuredClone(valid)
+  legacy.filings.rows[0].issued_date = '2026-03-01'
+  const history = p=>earlierFilings(p)[0].notes.join(' ')
+  for (const p of [{...legacy,revision:6},fetchRows(legacy.filings.rows,legacy),fetchRows(valid.filings.rows,legacy)]) {
+    assert.match(history(p),/Confirm the event dates with DBI/)
+    assert.match(history(p),/Reported issuance 2026-03-01/)
+    assert.doesNotMatch(doc(p),/Reported issuance 2026-03-01/)
+  }
+  assert.doesNotMatch(history({...valid,revision:6}),/out of order/)
 })

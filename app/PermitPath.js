@@ -1,3 +1,5 @@
+import AgencyReplies from './AgencyReplies'
+import { replyLog, saveReply } from './projects/replies.mjs'
 import Inquiry from './Inquiry'
 import PermitInbox from './PermitInbox'
 import { attachFiling, saveFilings } from './projects/filings.mjs'
@@ -46,11 +48,14 @@ function Checklist({plan,onSave}) {
 export default function PermitPath({project,parcel,evidence,day,onSave,onChange}) {
   const plan = pathway(project,evidence,day,parcel)
   if (!plan) return null
+  const log = replyLog(project,plan,day)
   return <section className="project-section" aria-label="Permit preparation">
     <PermitInbox key={project.id+':'+project.revision} project={project}
       onRefresh={(rows,version)=>onChange(p=>saveFilings(p,rows,version,assessmentDay()),'Permit search saved.')}
       onAttach={(id,purpose,version)=>onChange(p=>attachFiling(p,id,purpose,version),'Permit inquiry updated.')}/>
     <h3>Prepare for permit review</h3>
     <Checklist key={project.id+':'+project.revision+':'+plan.version} plan={plan} onSave={onSave}/>
+    <AgencyReplies key={JSON.stringify([log.version,log.topics])} log={log} day={day}
+      onSave={input=>onChange(p=>saveReply(p,input,assessmentDay(),parcel),'Owner response saved locally.')}/>
   </section>
 }

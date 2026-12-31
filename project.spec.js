@@ -953,11 +953,11 @@ const filing = {
   existing_use:'dwelling',proposed_use:'office',permit_type_definition:'alterations',description:'PRIVATE DESCRIPTION',
 }
 
-async function openInbox(page) {
+async function openInbox(page,option="conversion") {
   await openSurveyBrief(page)
   await expect(brief(page)).toContainText('Parcel evidence saved')
   const comparison = page.getByRole('region',{name:'Option comparison'})
-  await comparison.getByLabel('Option to investigate').selectOption('conversion')
+  await comparison.getByLabel('Option to investigate').selectOption(option)
   await comparison.getByLabel('Reason for this choice').fill('PRIVATE REASON')
   await comparison.getByText('Save comparison').click()
   return page.getByRole('region',{name:'Permit records'})
@@ -1078,3 +1078,39 @@ test('permit inbox withholds out-of-order events until DBI can confirm the dates
   await expect(inbox).toContainText('Reported completion unknown')
   await expect(inbox).toContainText('Attached')
 })
+
+for (const [option,topic,summary] of [
+  ['conversion','headroom','Confirm parking changes and provide a headroom section'],
+  ['addition','rear yard','Ask about construction noise near the rear yard'],
+]) {
+  test('owner response stays open after gathering documents for '+option,async ({page})=>{
+    await openInbox(page,option)
+    const plan = page.getByRole('region',{name:'Permit preparation'})
+    await plan.getByText('Record an agency response').press('Enter')
+    const question = plan.getByLabel('Question or material')
+    await question.selectOption({label:await question.locator('option').filter({hasText:topic}).first().innerText()})
+    await plan.getByLabel('Agency',{exact:true}).selectOption('DBI')
+    await plan.getByLabel('Contact channel').selectOption('Phone')
+    await plan.getByLabel('Date of reply').fill('2026-12-15')
+    await plan.getByLabel('Private response note').fill('PRIVATE conversation')
+    await plan.getByLabel('Include a separate summary').check()
+    await plan.getByLabel('Summary for the packet').fill(summary)
+    await plan.getByText('Save response').press('Enter')
+    await expect(plan).toContainText(summary)
+    for (const box of await plan.locator('input[name="gathered"]').all()) await box.check()
+    await plan.getByText('Save permit checklist').click()
+    await expect(plan).toContainText('3 of 3 gathered')
+    await page.reload()
+    await expect(plan).toContainText('DBI · Phone · 2026-12-15 · Follow-up needed')
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(320)
+    const [file] = await Promise.all([page.waitForEvent('download'),page.getByText('Download review packet').click()])
+    const html = await require('node:fs/promises').readFile(await file.path(),'utf8')
+    expect(html).toContain(summary)
+    expect(html).toContain('DBI · Phone · 2026-12-15 · Follow-up needed')
+    expect(html).not.toContain('PRIVATE')
+    await brief(page).getByLabel('Extra usable area (ft²)').fill('180')
+    await brief(page).getByRole('button',{name:'Save brief',exact:true}).click()
+    await expect(plan).toHaveCount(0)
+    await expect(page.getByRole('region',{name:'Project history'})).toContainText('PRIVATE conversation')
+  })
+}

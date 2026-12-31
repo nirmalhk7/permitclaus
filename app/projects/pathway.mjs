@@ -100,6 +100,8 @@ export function savePathway(project,input,day = assessmentDay(),parcel = project
   }
   const option = project.options.choice.option
   const items = documents(option,route).map(row=>row.id).filter(id=>input.items.includes(id))
-  const paperwork = {revision:project.revision,version:plan.version+1,option,route,contact,items}
+  const sameRoute = route === plan.route && contact === plan.contact
+  const routeRevision = sameRoute ? project.paperwork?.routeRevision ?? 0 : plan.version+1
+  const paperwork = {routeRevision,revision:project.revision,version:plan.version+1,option,route,contact,items}
   return {...project,paperwork,checklists:[...(project.checklists ?? []),paperwork]}
 }

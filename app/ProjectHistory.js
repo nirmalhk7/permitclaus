@@ -1,3 +1,4 @@
+import { outcomes } from './projects/replies.mjs'
 import { earlierFilings } from './projects/filings.mjs'
 import { routes } from './projects/pathway.mjs'
 import { useState } from 'react'
@@ -32,6 +33,11 @@ export default function ProjectHistory({project,onReview,day,reviewAllowed,conte
         {previousFilings.filter(row=>row.revision === entry.revision).map((row,index)=>
           <details key={index}><summary>Earlier permit attachments</summary>
             {row.notes.map((note,i)=><p key={i}>{note}</p>)}</details>)}
+        {project.replies?.filter(row=>row.revision === entry.revision).map(row=>
+          <details key={row.number}><summary>Owner report #{row.number} · {row.agency} · {row.channel} · {row.date} · {outcomes[row.status]}</summary>
+            <p>{row.label}</p><p>Private note · {row.note}</p>
+            {row.share === true && <p>Packet summary at time of entry · {row.summary}</p>}
+          </details>)}
         {project.checklists?.filter(row=>row.revision === entry.revision).map(row=>
           <p key={row.version}>Owner checklist {row.version} · {routes[row.route]} · {row.contact || 'No response date'} · {row.items.length} gathered</p>)}
         {entry.snapshot?.choiceReason && <p>Reason for this choice · {entry.snapshot.choiceReason}</p>}
