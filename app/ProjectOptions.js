@@ -30,7 +30,11 @@ export default function ProjectOptions({project,evidence,onSave,day}) {
   const [decision,setDecision] = useState(null)
   const current = decision?.revision === project.revision
     ? decision : {selected:choice?.option ?? '',reason:choice?.reason ?? ''}
-  const changeDecision = key => event => setDecision({...current,[key]:event.target.value,revision:project.revision})
+  function selectOption(event) {
+    const selected = event.target.value
+    if (selected !== current.selected) setDecision({selected,reason:'',revision:project.revision})
+  }
+  const changeReason = event => setDecision({...current,reason:event.target.value,revision:project.revision})
   const options = compareOptions(project,day)
   const checks = decisionChecks(project,evidence,options,day)
   const [range,setRange] = useState({min:'',max:''})
@@ -64,11 +68,11 @@ export default function ProjectOptions({project,evidence,onSave,day}) {
           {recheckAddition && <label className="project-check" key={project.rearYard.revision}>
             <input name="confirmAddition" type="checkbox"/> I checked the addition estimate against this modeled rectangle and plan revision
           </label>}
-          <label>Option to investigate<select value={current.selected} onChange={changeDecision('selected')}>
+          <label>Option to investigate<select value={current.selected} onChange={selectOption}>
             <option value="">Undecided</option>
             {Object.entries(optionNames).map(([key,label]) => <option key={key} value={key}>{label}</option>)}
           </select></label>
-          {current.selected && <label>Reason for this choice<textarea value={current.reason} onChange={changeDecision('reason')} rows={2} maxLength={500} required/></label>}
+          {current.selected && <label>Reason for this choice<textarea value={current.reason} onChange={changeReason} rows={2} maxLength={500} required/></label>}
         </div>
         <div className="project-actions"><button type="submit">Save comparison</button></div>
       </form>

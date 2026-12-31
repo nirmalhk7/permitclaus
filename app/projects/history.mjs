@@ -32,11 +32,14 @@ function factEvidence(fact) {
 }
 
 function snapshot(project) {
+  const saved = project.options?.choice
+  const choice = saved?.revision === project.revision ? saved : null
   return structuredClone({
     goal:project.goal,
     conditions:project.conditions ?? null,
     estimates:project.options?.estimates ?? null,
-    choice:project.options?.choice?.revision === project.revision ? project.options.choice.option : null,
+    choice:choice?.option ?? null,
+    choiceReason:choice?.reason ?? null,
     rule:ruleFor(project),
     mapEvidence:Object.fromEntries(Object.keys(mapLabels).map(key => [key,mapEvidence(project.evidence,key)])),
     ruleSource:project.evidence?.sources?.rule ? {
@@ -51,6 +54,16 @@ function snapshot(project) {
       noOther:project.rearYard.noOther,
     } : null,
   })
+}
+
+function preserveChoiceReason(history, choice) {
+  if (!choice?.reason) return
+  const index = history.findLastIndex(entry => entry.revision === choice.revision)
+  const entry = history[index]
+  if (!entry || entry.snapshot.choice !== choice.option) return
+  if (Object.hasOwn(entry.snapshot,'choiceReason')) return
+  // Older snapshots omitted this field. Restore it only from the matching saved choice.
+  history[index] = {...entry,snapshot:{...entry.snapshot,choiceReason:choice.reason}}
 }
 
 function changeList(previous, next) {
@@ -104,6 +117,7 @@ export function appendRevision(previous, next, at = new Date().toISOString()) {
   if (previous && !history.length) {
     history.push({revision:previous.revision,at:null,snapshot:snapshot(previous),changes:[],affected:[]})
   }
+  preserveChoiceReason(history,previous?.options?.choice)
   const current = snapshot(next)
   const details = previous ? changeList(snapshot(previous),current) : {changes:[],affected:[]}
   history.push({revision:next.revision,at,snapshot:current,...details})

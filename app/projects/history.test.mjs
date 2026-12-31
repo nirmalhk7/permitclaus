@@ -2,12 +2,28 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { appendRevision, recordPacket, recordScenarioReview, revisionStatus } from './history.mjs'
 import { anonymousRows, pilotSummary } from './pilot.mjs'
+import { saveOptions } from './options.mjs'
 
 const date = '2026-12-21T00:00:00.000Z'
 const start = {
   id:'a', parcel:{easId:'301024',blockLot:'1361038'}, revision:1, goal:{area:200}, options:{choice:{option:'conversion',revision:1}},
   conditions:{facts:{garageNet:{value:210}}}, evidence:{rule:{version:'2026-1'}},
 }
+
+test('retains a known choice reason in its original revision across a switch from older history', () => {
+  const conversion = {...start,options:{choice:{option:'conversion',reason:'Private conversion rationale',revision:1}}}
+  const saved = appendRevision(null,conversion,date)
+  delete saved.history[0].snapshot.choiceReason
+  const edited = appendRevision(saved,{...saved,revision:2,goal:{...saved.goal,notes:'Unrelated brief edit'}},date)
+  const updated = saveOptions(edited,{selected:'addition',reason:'Private addition rationale'},'2026-12-21')
+  const switched = JSON.parse(JSON.stringify(appendRevision(edited,updated,date)))
+  assert.equal(switched.history[0].snapshot.choice,'conversion')
+  assert.equal(switched.history[0].snapshot.choiceReason,'Private conversion rationale')
+  assert.equal(switched.history[1].snapshot.choiceReason,null)
+  assert.equal(switched.history[2].snapshot.choiceReason,'Private addition rationale')
+  assert.equal(switched.options.choice.reason,'Private addition rationale')
+  assert.equal(Object.hasOwn(saved.history[0].snapshot,'choiceReason'),false)
+})
 
 test('tracks each plan reference independently of addition net gain', () => {
   const estimates = {additionPlanReference:'A1 rev A',additionNet:123}

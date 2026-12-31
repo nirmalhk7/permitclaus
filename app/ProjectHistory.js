@@ -26,6 +26,7 @@ export default function ProjectHistory({project,onReview,day}) {
       const status = revisionStatus(project,entry.revision)
       return <details key={entry.revision}>
         <summary>Revision {entry.revision}{entry.at && ' · '+entry.at.slice(0,10)}{status.packet && ' · '+status.packet+' packet'}</summary>
+        {entry.snapshot?.choiceReason && <p>Reason for this choice · {entry.snapshot.choiceReason}</p>}
         {status.review && <p>{status.review.role} · {status.review.date} · Next action {status.review.next}</p>}
         {status.exportedAt && <p>Packet downloaded {status.exportedAt.slice(0,10)}.</p>}
         {entry.affected.length > 0 && <p>Affected decisions · {entry.affected.join(', ')}</p>}
