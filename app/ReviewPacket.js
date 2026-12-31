@@ -11,7 +11,7 @@ export function downloadFile(content, type, name) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-export default function ReviewPacket({project,onExport}) {
+export default function ReviewPacket({project,parcel,onExport}) {
   return <section aria-label="Review packet" className="project-section">
     <h3>Review packet</h3>
     <p>Download a printable copy of saved revision {project.revision}. The packet includes saved project facts, source links and open questions.</p>
@@ -21,7 +21,7 @@ export default function ReviewPacket({project,onExport}) {
       let content
       const saved = onExport(current => {
         const evidence = currentEvidence(current,createdAt)
-        content = renderPacket(current,{createdAt,evidence})
+        content = renderPacket(current,{createdAt,evidence,currentParcel:parcel})
         return recordPacket(current,createdAt)
       })
       if (!saved) return

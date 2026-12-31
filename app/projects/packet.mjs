@@ -1,4 +1,5 @@
-import { existingUses, intendedUses, priorities, projectScope } from './brief.mjs'
+import { existingUses, intendedUses, priorities } from './brief.mjs'
+import { parcelEvidenceNotice, parcelScopeNotice, savedProjectScope } from './parcel-scope.mjs'
 import { mappedCitationLabel, mappedZoningCitations } from '../evidence/mapped-citations.mjs'
 import { assessConditions, assessmentDay, completedCheck, conditionFields, confidenceLevels, factSources, usableObservationDate } from './conditions.mjs'
 import { compareOptions, currentChoice, footprintEvidence, optionNames } from './options.mjs'
@@ -84,19 +85,10 @@ function observationConfidence(fact, day) {
   return usableObservationDate(fact.date,day) ? confidence : 'Date pending verification · Recorded confidence '+confidence
 }
 
-export function renderPacket(project, {createdAt = new Date().toISOString(), sources = agencySources, evidence = null} = {}) {
-  const {goal,parcel,revision} = project
-  const day = assessmentDay(createdAt)
-  const caseScope = projectScope(parcel, goal)
-  const assessment = assessConditions(project.conditions?.facts,day)
+function assessmentContents(project, {createdAt,sources,report,assessment,day}) {
   const choice = currentChoice(project,day)
-  const report = evidence?.parcelId === parcel.blockLot ? safeRuleEvidence(evidence) : null
-  const pilot = caseScope === 'pilot' && !assessment.manual && report?.pilot !== 'outside-pilot'
   const questions = report ? report.questions.filter(question => question.open).map(question => question.text) :
     ['Review overlay and controlling-rule evidence for this parcel. City evidence is unavailable in this packet.']
-  const propertyUrl = 'https://sfplanninggis.org/pim?search='+encodeURIComponent(parcel.address)
-  const scope = '<p>'+html(existingUses[goal.existingUse])+' · '+html(intendedUses[goal.intendedUse])+
-    ' · '+html(ft(goal.area))+' extra usable area · '+html(priorities[goal.priority])+'</p>'
   const verifiedFacts = Object.entries(project.conditions?.facts ?? {}).filter(([key,fact]) =>
     typeof fact.value === 'number' || Object.hasOwn(conditionFields[key]?.choices ?? {},fact.value))
   const facts = verifiedFacts.map(([key,fact]) => '<li>'+html(conditionFields[key].label)+' · '+
@@ -121,11 +113,7 @@ export function renderPacket(project, {createdAt = new Date().toISOString(), sou
       ' · '+html(source.scope)+' · Effective version '+html(source.effectiveVersion?.version || 'unverified')+
       (source.effectiveVersion?.effectiveDate ? ' · Effective '+html(source.effectiveVersion.effectiveDate) : '')+'</li>')
   }
-  const check = completedCheck(project.scenarioReview,revision,day)
-  const review = check ? 'Professional scenario review recorded on '+check.date+'.'
-    : 'Professional scenario review pending.'
-  const contents = pilot ?
-    '<h2>Existing conditions</h2><p>House footprint '+html(ft(assessment.houseArea))+
+  return '<h2>Existing conditions</h2><p>House footprint '+html(ft(assessment.houseArea))+
     ' · Measured garage net area '+html(ft(assessment.garageNet))+'</p>'+
     (facts ? '<ul>'+facts+'</ul>' : '<p>Measurements pending.</p>')+
     '<h2>Candidate options</h2>'+options+'<p>'+html(footprintEvidence(project))+'</p>'+
@@ -134,8 +122,25 @@ export function renderPacket(project, {createdAt = new Date().toISOString(), sou
     '<ol>'+steps+'</ol><h2>Open questions</h2><ul>'+
     assessment.questions.map(question => '<li>Architect · '+html(question)+'</li>').join('')+
     questions.map(question => '<li>Permit coordinator · '+html(question)+'</li>').join('')+
-    '</ul><h2>Sources</h2><ul>'+sourceList.join('')+'</ul>' :
-    '<h2>Scope and referral</h2><p>Ask SF Planning to establish applicable use, parcel evidence and review scope.</p>';
+    '</ul><h2>Sources</h2><ul>'+sourceList.join('')+'</ul>'
+}
+
+const scopeNotices = {reconcile:parcelScopeNotice,'parcel-evidence':parcelEvidenceNotice}
+
+export function renderPacket(project, {createdAt = new Date().toISOString(), sources = agencySources, evidence = null, currentParcel = project.parcel} = {}) {
+  const {goal,parcel,revision} = project
+  const day = assessmentDay(createdAt)
+  const report = evidence?.parcelId === parcel.blockLot ? safeRuleEvidence(evidence) : null
+  const caseScope = savedProjectScope(project,currentParcel,report)
+  const assessment = assessConditions(project.conditions?.facts,day)
+  const pilot = caseScope === 'pilot' && !assessment.manual
+  const check = pilot && completedCheck(project.scenarioReview,revision,day)
+  const review = check ? 'Professional scenario review recorded on '+check.date+'.' : 'Professional scenario review pending.'
+  const propertyUrl = 'https://sfplanninggis.org/pim?search='+encodeURIComponent(parcel.address)
+  const scope = '<p>'+html(existingUses[goal.existingUse])+' · '+html(intendedUses[goal.intendedUse])+
+    ' · '+html(ft(goal.area))+' extra usable area · '+html(priorities[goal.priority])+'</p>'
+  const contents = pilot ? assessmentContents(project,{createdAt,sources,report,assessment,day}) :
+    '<h2>Scope and referral</h2><p>'+html(scopeNotices[caseScope] ?? 'Ask SF Planning to establish applicable use, parcel evidence and review scope.')+'</p>'
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
     '<title>Permit Claus review packet · Revision '+html(revision)+'</title><style>'+
     'body{font:16px/1.5 system-ui,sans-serif;margin:2rem auto;padding:0 1rem;max-width:54rem;color:#192b23;overflow-wrap:anywhere}'+

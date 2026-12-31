@@ -6,7 +6,8 @@ import { saveOptions } from './options.mjs'
 
 const date = '2026-12-21T00:00:00.000Z'
 const start = {
-  id:'a', parcel:{easId:'301024',blockLot:'1361038'}, revision:1, goal:{area:200}, options:{choice:{option:'conversion',revision:1}},
+  id:'a', parcel:{easId:'301024',blockLot:'1361038',geometry:true,zoning:'RH-1'}, revision:1,
+  goal:{area:200,existingUse:'home',intendedUse:'same'}, options:{choice:{option:'conversion',revision:1}},
   conditions:{facts:{garageNet:{value:210}}}, evidence:{rule:{version:'2026-1'}},
 }
 

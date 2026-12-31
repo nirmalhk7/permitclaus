@@ -2,6 +2,7 @@ import { reconcileEvidence } from '../evidence/reconcile.mjs'
 import { mappedZoningCitations } from '../evidence/mapped-citations.mjs'
 import { safeRuleEvidence, supportedRule } from './reviewed-rule.mjs'
 import { reviewScope } from './review-scope.mjs'
+import { confirmsParcelScope } from './parcel-scope.mjs'
 
 export const evidenceRevision = project => project.id+'-'+(project.revision+1)
 
@@ -33,11 +34,15 @@ export function saveEvidence(project, incoming, asOf = new Date().toISOString())
     throw new Error('Parcel evidence belongs to a different project revision. Reload and try again.')
   }
   const prior = project.evidence
+  const active = currentEvidence(project,asOf)
   const sources = {...incoming.sources}
-  if (prior?.sources.rule?.effectiveVersion && !sources.rule?.effectiveVersion) sources.rule = prior.sources.rule
+  if (active?.sources.rule?.effectiveVersion && !sources.rule?.effectiveVersion) sources.rule = prior.sources.rule
   const next = revisionEvidence(project,sources,prior?.dispositions ?? [],asOf)
-  if (prior && material(next.evidence) === material(currentEvidence(project,asOf))) {
+  if (active && material(next.evidence) === material(active)) {
     return {...project,evidence:reconcileEvidence({...prior,revision:project.id+'-'+project.revision,sources,asOf,prior:prior.previous,proposalScope:reviewScope(project)})}
+  }
+  if (project.parcelEvidencePending) {
+    return {...next,parcelEvidencePending:!confirmsParcelScope(project.parcel,next.evidence)}
   }
   return next
 }
@@ -54,7 +59,7 @@ export function saveDisposition(project, disposition, asOf = new Date().toISOStr
 
 export function currentEvidence(project, asOf = new Date().toISOString()) {
   const report = project.evidence
-  if (!report) return null
+  if (!report || project.parcelEvidencePending) return null
   const safe = safeRuleEvidence(report)
   return reconcileEvidence({...safe,prior:safe.previous,asOf,proposalScope:reviewScope(project)})
 }

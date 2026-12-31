@@ -3,15 +3,15 @@ import { completedCheck } from './projects/conditions.mjs'
 import { revisionStatus } from './projects/history.mjs'
 import { currentChoice } from './projects/options.mjs'
 
-export default function ProjectHistory({project,onReview,day}) {
+export default function ProjectHistory({project,onReview,day,reviewAllowed}) {
   const [role,setRole] = useState('')
   const [date,setDate] = useState('')
   const [next,setNext] = useState('')
   return <section aria-label="Project history" className="project-section">
     <h3>Project history</h3>
-    <p>{completedCheck(project.scenarioReview,project.revision,day) ?
+    <p>{reviewAllowed && completedCheck(project.scenarioReview,project.revision,day) ?
       'Professional scenario review recorded. City review remains separate.' : 'Professional scenario review pending.'}</p>
-    {currentChoice(project,day) && <details>
+    {reviewAllowed && currentChoice(project,day) && <details>
       <summary>Record professional scenario review</summary>
       <form onSubmit={event => {event.preventDefault();onReview({role,date,next})}}>
         <label>Reviewer role<select value={role} onChange={event => setRole(event.target.value)} required>

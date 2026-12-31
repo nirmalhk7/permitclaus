@@ -1,4 +1,7 @@
 import { appendRevision } from './history.mjs'
+import { sameParcel, savedProjectScope } from './parcel-scope.mjs'
+
+export { projectScope } from './parcel-scope.mjs'
 
 export const existingUses = {unknown:'Unknown', home:'One existing home', storefront:'Storefront or other commercial use', other:'Other use or multiple homes'}
 export const intendedUses = {same:'More space for the same dwelling', additional:'Add a dwelling', other:'Other change of use'}
@@ -19,11 +22,15 @@ export function parcelIdentity(place, record) {
   }
 }
 
-export function projectScope(parcel, goal) {
-  if (parcel.zoning && !/^(?:RH|RM|RTO)-[A-Z0-9]+$/.test(parcel.zoning)) return 'outside'
-  if (goal.existingUse !== 'home' || goal.intendedUse !== 'same') return 'planning'
-  if (!parcel.geometry) return 'geometry'
-  return parcel.zoning ? 'pilot' : 'planning'
+export function reconcileParcelScope(project, current) {
+  if (!current.verified || !current.blockLot || !sameParcel(project.parcel,current)) {
+    throw new Error('Load a verified record for this parcel before reconciling the scope.')
+  }
+  if (savedProjectScope(project,current) !== 'reconcile') return project
+  const {zoning,geometry,verified} = current
+  const revision = project.revision+1
+  return {...project,parcel:{...project.parcel,zoning,geometry,verified},
+    revision,parcelScopeRevision:revision,parcelEvidencePending:true}
 }
 
 export function storageKey(parcel) {
