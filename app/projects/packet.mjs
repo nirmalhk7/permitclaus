@@ -1,4 +1,5 @@
 import { existingUses, intendedUses, priorities, projectScope } from './brief.mjs'
+import { mappedCitationLabel, mappedZoningCitations } from '../evidence/mapped-citations.mjs'
 import { assessConditions, assessmentDay, completedCheck, conditionFields, confidenceLevels, factSources, usableObservationDate } from './conditions.mjs'
 import { compareOptions, currentChoice, footprintEvidence, optionNames } from './options.mjs'
 import { safeRuleEvidence } from './reviewed-rule.mjs'
@@ -110,6 +111,9 @@ export function renderPacket(project, {createdAt = new Date().toISOString(), sou
     '</dd><dt>Document or action</dt><dd>'+html(task.document)+'</dd><dt>Evidence</dt><dd>'+html(task.evidence)+'</dd></dl></li>').join('')
   const sourceList = [...sources.map(source => '<li>'+link(source.url,source.title)+' · Checked '+html(source.checked)+'</li>'),
     ...dispositionSources(report)]
+  for (const citation of mappedZoningCitations(report?.sources.zoning)) {
+    sourceList.push('<li>Mapped zoning citation for review · '+link(citation.url,mappedCitationLabel(citation))+'</li>')
+  }
   for (const source of Object.values(report?.sources ?? {})) {
     sourceList.push('<li>'+link(source.url,source.datasetOrSection)+' · '+html(source.status)+
       (source.values?.length ? ' · '+html(source.values.join(', ')) : '')+

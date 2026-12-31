@@ -1,4 +1,5 @@
 import { reconcileEvidence } from '../evidence/reconcile.mjs'
+import { mappedZoningCitations } from '../evidence/mapped-citations.mjs'
 import { safeRuleEvidence, supportedRule } from './reviewed-rule.mjs'
 import { reviewScope } from './review-scope.mjs'
 
@@ -22,6 +23,7 @@ function material(report) {
       source.url,source.datasetOrSection,source.status,source.scope,source.values,
       source.sourceDate?.slice(0,10),source.sourceDateBasis,source.effectiveVersion,
     ]),
+    mappedZoningCitations(report.sources.zoning),
     report.questions.map(question => [question.source,question.code,question.open]),
   ])
 }
