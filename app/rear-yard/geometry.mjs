@@ -10,6 +10,7 @@
  * @property {InchRect | null} house One verified house footprint.
  * @property {readonly InchRect[] | null} otherStructures Measured footprints, or null if the inventory is incomplete.
  * @property {boolean} structuresVerified
+ * @property {boolean} [measurementConflict] The site measurements disagree with the reviewed survey.
  * @property {string} measurementRef
  */
 /**
@@ -154,9 +155,10 @@ export function assessRearYard(reviewCase, proposal) {
     !matchesEdge(orientation.frontEdgeIn, lot, lot.minY) || !matchesEdge(orientation.rearEdgeIn, lot, lot.maxY)) {
     missing.push('Have the reviewer identify the front and rear edges on the measured parcel.')
   }
+  if (site?.measurementConflict === true) missing.push('Reconcile measured house dimensions between existing conditions and the reviewed yard survey before using this geometry.')
   if (site?.structuresVerified !== true || !isRect(house) || (lot && !within(house, lot)) ||
     !Array.isArray(otherStructures) || otherStructures.some(rect => !isRect(rect) ||
-      (lot && !within(rect, lot)) || (isRect(house) && hasPositiveAreaOverlap(rect, house)))) {
+      (lot && !within(rect, lot)) || hasPositiveAreaOverlap(rect, house))) {
     missing.push('Verify the house footprint and the location or absence of other structures.')
   }
   if (overlays?.status !== 'resolved' || !isFilled(overlays.evidenceRef)) {
