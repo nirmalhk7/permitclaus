@@ -413,7 +413,7 @@ test('reopens a reviewed option and marks the old packet superseded after a site
   await expect(history.getByText(/Revision 3.*Superseded packet/)).toBeVisible()
 })
 
-async function openSurveyBrief(page, overlays = [], zoningReferences = () => [], zoning = () => 'RH-1') {
+async function openSurveyBrief(page, overlays = [], zoningReferences = () => [], zoning = () => 'RH-1', zoningStatus = () => 'matched') {
   await page.clock.setFixedTime(new Date('2026-12-22T12:00:00Z'))
   const synthetic = {
     address:'100 Synthetic Survey Way', eas_baseid:'990000001', parcel_number:'9999001',
@@ -429,9 +429,11 @@ async function openSurveyBrief(page, overlays = [], zoningReferences = () => [],
       status:'matched',scope:'parcel intersection',values,datasetOrSection:'Synthetic test fixture',
       sourceDate:'2026-12-19',retrievedAt:'2026-12-21',url:'https://data.sf.gov/d/acdm-wktn',
     })
+    const status = zoningStatus()
+    const zoningRecord = {...source(status === 'matched' ? [zoning()] : []),status}
     await route.fulfill({json:{
       parcelId:synthetic.parcel_number,revision:input.get('revision'),
-      sources:{parcel:source([zoning()]),zoning:{...source([zoning()]),references:zoningReferences()},height:source(['40-X']),
+      sources:{parcel:{...zoningRecord,scope:'parcel boundary'},zoning:{...zoningRecord,references:zoningReferences()},height:source(['40-X']),
         special:overlays.length ? source(overlays) : {...source([]),status:'no-matches'},rule:{...source([]),status:'unavailable'}},
     }})
   })
@@ -658,6 +660,40 @@ test('requires explicit reconciliation when a saved parcel scope changes before 
   await history.getByText(/Revision 5/).click()
   await expect(history.getByRole('row',{name:/Parcel zoning/})).toContainText(/RH-1.*P/)
   await expect(history.getByText(/Revision 3.*Superseded packet/)).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+})
+
+test('keeps confirmed pilot exclusion through a failed zoning refresh and reload', async ({page}) => {
+  let district = 'RH-1'
+  let status = 'matched'
+  await openSurveyBrief(page,[],() => [],() => district,() => status)
+  const evidence = page.getByRole('region',{name:'Project evidence'})
+  const refresh = evidence.getByRole('button',{name:'Refresh city evidence'})
+  await expect(refresh).toBeVisible()
+  district = 'RH-2'
+  await page.reload()
+  await page.getByRole('button',{name:'Use current parcel scope'}).click()
+  await evidence.getByRole('button',{name:'Load city evidence'}).click()
+  await expect(refresh).toBeVisible()
+  await expect(brief(page)).toContainText('Outside the residential pilot')
+  status = 'timeout'
+  await refresh.click()
+  await evidence.getByText(/Review sources and dispositions/).click()
+  const zoning = evidence.getByRole('region',{name:'Mapped zoning districts'})
+  await expect(zoning).toContainText('Request timed out')
+  await expect(page.getByRole('region',{name:'Option comparison'})).toHaveCount(0)
+  await page.reload()
+  await expect(evidence).toContainText('Earlier parcel and zoning evidence placed this project outside')
+  await expect(page.getByText('Record professional scenario review')).toHaveCount(0)
+  const [packet] = await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Download review packet'}).click()])
+  const contents = await require('node:fs/promises').readFile(await packet.path(),'utf8')
+  expect(contents).toContain('Earlier parcel and zoning evidence placed this project outside')
+  expect(contents).not.toMatch(/Candidate options|Professional scenario review recorded on/)
+  status = 'matched'
+  await refresh.click()
+  await evidence.getByText(/Review sources and dispositions/).click()
+  await expect(zoning).toContainText('Records returned · RH-2')
+  await expect(page.getByRole('region',{name:'Option comparison'})).toHaveCount(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
 })
 

@@ -1,5 +1,6 @@
 import { useProjectEvidence } from './useProjectEvidence'
 import ReviewFindings from './evidence/ReviewFindings'
+import { pilotExclusionNotice, retainedPilotExclusion } from './projects/parcel-scope.mjs'
 
 function EarlierReviews({report}) {
   const earlier = report.dispositions.filter(entry => !report.questions.some(question => question.disposition === entry))
@@ -22,6 +23,7 @@ export default function ProjectEvidence({project,report,onSave,onReview}) {
   return <section className="project-section" aria-label="Project evidence">
     <h3>Parcel evidence</h3>
     <p>Review the city records and identify which open questions affect the work under consideration.</p>
+    {report && report.pilot !== 'outside-pilot' && retainedPilotExclusion(project) && <p>{pilotExclusionNotice}</p>}
     <button type="button" onClick={load}>{report ? 'Refresh city evidence' : 'Load city evidence'}</button>
     <p role="status">{status}</p>
     {report && <details>
