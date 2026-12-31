@@ -269,6 +269,67 @@ test('keeps a future-dated garage observation and professional check pending aft
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
 })
 
+for (const [before, after, firstReason, revisedReason, name, preparation] of [
+  ['addition','conversion','Private note: preserve garage parking','Private note: preserve the yard',
+    'Attached garage conversion','Verify existing use and document measured interior conditions'],
+  ['conversion','addition','Private note: preserve the yard','Private note: preserve garage parking',
+    'One-story rear addition','Document site dimensions and proposed footprint'],
+]) {
+  test('requires a fresh reason when switching from '+before+' to '+after, async ({page}) => {
+    await openSyntheticBrief(page)
+    const comparison = page.getByRole('region',{name:'Option comparison'})
+    const selection = comparison.getByLabel('Option to investigate')
+    const reason = comparison.getByLabel('Reason for this choice')
+    const save = comparison.getByRole('button',{name:'Save comparison'})
+    await selection.selectOption(before)
+    await reason.fill(firstReason)
+    await save.click()
+    await page.reload()
+    await selection.selectOption(before)
+    await expect(reason).toHaveValue(firstReason)
+
+    const history = page.getByRole('region',{name:'Project history'})
+    await history.getByText('Record professional scenario review').click()
+    await history.getByLabel('Reviewer role').selectOption('Architect')
+    await history.getByLabel('Signoff date').fill('2026-12-22')
+    await history.getByLabel('Next action').fill('Confirm this scope')
+    await history.getByRole('button',{name:'Save professional review'}).click()
+    const exportPacket = page.getByRole('button',{name:'Download review packet'})
+    await Promise.all([page.waitForEvent('download'),exportPacket.click()])
+
+    await selection.selectOption(after)
+    await expect(reason).toHaveValue('')
+    await save.click()
+    await expect(comparison).toContainText('Selected for investigation on revision 2.')
+    await reason.fill(revisedReason)
+    await save.click()
+    await page.reload()
+    await expect(selection).toHaveValue(after)
+    await expect(reason).toHaveValue(revisedReason)
+    await expect(comparison).toContainText('Selected for investigation on revision 3.')
+    await expect(history).toContainText('Professional scenario review pending.')
+    const previous = history.locator('details').filter({hasText:/Revision 2.*Superseded packet/})
+    await previous.locator('summary').click()
+    await expect(previous).toContainText(firstReason)
+    await expect(previous).toContainText('Confirm this scope')
+    const [packet] = await Promise.all([page.waitForEvent('download'),exportPacket.click()])
+    const contents = await require('node:fs/promises').readFile(await packet.path(),'utf8')
+    expect(contents).toContain('Preferred path</strong> '+name)
+    expect(contents).toContain(preparation)
+    expect(contents).toContain('Professional scenario review pending.')
+    expect(contents).toContain('SF Planning')
+    expect(contents).toContain('DBI building permit review')
+    expect(contents.match(/Cost and budget · Unknown · no cost source recorded/g)).toHaveLength(2)
+    expect(contents).not.toContain('Private note')
+    await reason.fill(revisedReason+' after review')
+    await save.click()
+    await page.reload()
+    await expect(selection).toHaveValue(after)
+    await expect(reason).toHaveValue(revisedReason+' after review')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+  })
+}
+
 test('preserves a packet downloaded in another tab when saving a changed goal', async ({page,context}) => {
   await page.goto(home + residence)
   await fillBrief(page,'200')
