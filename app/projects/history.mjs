@@ -1,4 +1,4 @@
-import { conditionFields, confidenceLevels, factSources } from './conditions.mjs'
+import { assessmentDay, conditionFields, confidenceLevels, factSources, usableObservationDate } from './conditions.mjs'
 import { currentChoice } from './options.mjs'
 import { proposalRevision } from './review-scope.mjs'
 import { surveyFields } from './yard.mjs'
@@ -111,10 +111,9 @@ export function appendRevision(previous, next, at = new Date().toISOString()) {
 }
 
 export function recordScenarioReview(project,{role,date,next}, now = new Date().toISOString()) {
-  if (!currentChoice(project)) throw new Error('Save a current option choice before recording professional review.')
-  const parsed = new Date(date)
-  if (!role?.trim() || !next?.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(parsed.valueOf()) ||
-      parsed.toISOString().slice(0,10) !== date || date > now.slice(0,10)) {
+  const day = assessmentDay(now)
+  if (!currentChoice(project,day)) throw new Error('Save a current option choice before recording professional review.')
+  if (!role?.trim() || !next?.trim() || !usableObservationDate(date,day)) {
     throw new Error('Enter a professional role, review date and next action.')
   }
   const review = {role:role.trim().slice(0,80),date,next:next.trim().slice(0,300),revision:project.revision,recordedAt:now}

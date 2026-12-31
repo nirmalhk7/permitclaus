@@ -1,5 +1,5 @@
 import { existingUses, intendedUses, priorities, projectScope } from './brief.mjs'
-import { assessConditions, conditionFields, confidenceLevels, factSources } from './conditions.mjs'
+import { assessConditions, assessmentDay, completedCheck, conditionFields, confidenceLevels, factSources, usableObservationDate } from './conditions.mjs'
 import { compareOptions, currentChoice, footprintEvidence, optionNames } from './options.mjs'
 import { safeRuleEvidence } from './reviewed-rule.mjs'
 import { createYardCase } from './yard.mjs'
@@ -48,8 +48,8 @@ function tasksFor(choice, sources, date) {
   return rows
 }
 
-function yardDiagram(project, report) {
-  const yard = createYardCase(project,report)
+function yardDiagram(project, report, day) {
+  const yard = createYardCase(project,report,day)
   if (!yard) return ''
   const plan = assessRearYard(yard,yard.original)
   let verdict
@@ -78,11 +78,17 @@ function dispositionSources(report) {
       ' · Expires '+html(disposition.expiresAt)+'</li>')
 }
 
+function observationConfidence(fact, day) {
+  const confidence = confidenceLevels[fact.confidence]
+  return usableObservationDate(fact.date,day) ? confidence : 'Date pending verification · Recorded confidence '+confidence
+}
+
 export function renderPacket(project, {createdAt = new Date().toISOString(), sources = agencySources, evidence = null} = {}) {
   const {goal,parcel,revision} = project
+  const day = assessmentDay(createdAt)
   const caseScope = projectScope(parcel, goal)
-  const assessment = assessConditions(project.conditions?.facts)
-  const choice = currentChoice(project)
+  const assessment = assessConditions(project.conditions?.facts,day)
+  const choice = currentChoice(project,day)
   const report = evidence?.parcelId === parcel.blockLot ? safeRuleEvidence(evidence) : null
   const pilot = caseScope === 'pilot' && !assessment.manual && report?.pilot !== 'outside-pilot'
   const questions = report ? report.questions.filter(question => question.open).map(question => question.text) :
@@ -94,11 +100,11 @@ export function renderPacket(project, {createdAt = new Date().toISOString(), sou
     typeof fact.value === 'number' || Object.hasOwn(conditionFields[key]?.choices ?? {},fact.value))
   const facts = verifiedFacts.map(([key,fact]) => '<li>'+html(conditionFields[key].label)+' · '+
     html(conditionFields[key].choices?.[fact.value] ?? fact.value)+' · '+html(factSources[fact.source])+
-    ' · '+html(fact.date)+' · '+html(confidenceLevels[fact.confidence])+'</li>').join('')
-  const options = compareOptions(project).map(option => '<article><h3>'+html(option.name)+'</h3><p>Estimated net gain '+
+    ' · '+html(fact.date)+' · '+html(observationConfidence(fact,day))+'</li>').join('')
+  const options = compareOptions(project,day).map(option => '<article><h3>'+html(option.name)+'</h3><p>Estimated net gain '+
     html(ft(option.gain))+' · Added footprint '+html(ft(option.footprint))+'</p><p>'+html(option.yard)+
     '</p><p>'+html(option.evidence)+'</p><p>Cost and budget · '+html(option.costEvidence)+'</p><p>'+html(option.question)+' <strong>'+html(option.reviewer)+'</strong></p></article>').join('')
-  const next = nextEvidence(project,report)
+  const next = nextEvidence(project,report,null,day)
   const steps = tasksFor(choice,sources,createdAt).map(task => '<li><strong>'+html(task.agency)+'</strong> · Open'+
     '<dl><dt>Trigger</dt><dd>'+html(task.trigger)+'</dd><dt>Responsible role</dt><dd>'+html(task.owner)+
     '</dd><dt>Document or action</dt><dd>'+html(task.document)+'</dd><dt>Evidence</dt><dd>'+html(task.evidence)+'</dd></dl></li>').join('')
@@ -111,7 +117,8 @@ export function renderPacket(project, {createdAt = new Date().toISOString(), sou
       ' · '+html(source.scope)+' · Effective version '+html(source.effectiveVersion?.version || 'unverified')+
       (source.effectiveVersion?.effectiveDate ? ' · Effective '+html(source.effectiveVersion.effectiveDate) : '')+'</li>')
   }
-  const review = project.scenarioReview?.revision === revision ? 'Professional scenario review recorded on '+project.scenarioReview.date+'.'
+  const check = completedCheck(project.scenarioReview,revision,day)
+  const review = check ? 'Professional scenario review recorded on '+check.date+'.'
     : 'Professional scenario review pending.'
   const contents = pilot ?
     '<h2>Existing conditions</h2><p>House footprint '+html(ft(assessment.houseArea))+
@@ -119,7 +126,7 @@ export function renderPacket(project, {createdAt = new Date().toISOString(), sou
     (facts ? '<ul>'+facts+'</ul>' : '<p>Measurements pending.</p>')+
     '<h2>Candidate options</h2>'+options+'<p>'+html(footprintEvidence(project))+'</p>'+
     '<p><strong>Preferred path</strong> '+html(choice ? optionNames[choice.option] : 'Undecided')+'</p>'+
-    yardDiagram(project,report)+'<h2>Next evidence decision</h2><p>'+html(next.fact)+'</p><p>Responsible: '+html(next.role)+' · Source: '+html(next.source)+' · Dependency: '+html(next.dependency)+'</p><p>Review route, fees and timing remain unknown until the agencies confirm the scope.</p><h2>Checklist and document gaps</h2><p>Professional preparation and potential city review steps. Ask the agencies to confirm requirements for this case.</p>'+
+    yardDiagram(project,report,day)+'<h2>Next evidence decision</h2><p>'+html(next.fact)+'</p><p>Responsible: '+html(next.role)+' · Source: '+html(next.source)+' · Dependency: '+html(next.dependency)+'</p><p>Review route, fees and timing remain unknown until the agencies confirm the scope.</p><h2>Checklist and document gaps</h2><p>Professional preparation and potential city review steps. Ask the agencies to confirm requirements for this case.</p>'+
     '<ol>'+steps+'</ol><h2>Open questions</h2><ul>'+
     assessment.questions.map(question => '<li>Architect · '+html(question)+'</li>').join('')+
     questions.map(question => '<li>Permit coordinator · '+html(question)+'</li>').join('')+
@@ -131,7 +138,7 @@ export function renderPacket(project, {createdAt = new Date().toISOString(), sou
     'h2{border-bottom:1px solid #aaa} h2,h3{break-after:avoid} dt{font-weight:650} dd{margin:0 0 .35rem} a{color:#174a39}'+
     '@media print{body{margin:0;font-size:10.5pt} article,ol>li{break-inside:avoid} @page{margin:14mm}}'+
     '</style></head><body><header><h1>San Francisco review packet</h1><p>Revision '+html(revision)+
-    ' · Prepared '+html(createdAt.slice(0,10))+'</p><p>'+html(parcel.address)+' · Block / lot '+
+    ' · Prepared '+html(day)+'</p><p>'+html(parcel.address)+' · Block / lot '+
     html(parcel.blockLot ? parcel.block+' / '+parcel.lot : 'unverified')+' · '+link(propertyUrl,'SF Property Information Map')+
     '</p><p>'+html(review)+' Preliminary project handoff. Permit approval comes from the City.</p></header>'+scope+contents+'</body></html>'
 }

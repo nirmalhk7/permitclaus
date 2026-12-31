@@ -6,6 +6,7 @@ import { compareOptions, footprintEvidence, saveOptions } from './options.mjs'
 import { renderPacket } from './packet.mjs'
 
 const date = '2026-12-21T12:00:00.000Z'
+const day = date.slice(0,10)
 const project = {
   id:'project-1',number:1,revision:3,
   parcel:{address:'Test <script> Avenue',easId:'301024',blockLot:'1361038',block:'1361',lot:'038',geometry:true,zoning:'RH-1'},
@@ -36,18 +37,38 @@ test('keeps missing cost sources unknown for both options and in the packet', ()
   assert.equal((html.match(/Cost and budget · Unknown · no cost source recorded\./g) ?? []).length,2)
 })
 
+test('exports legacy observations only as verified by the packet date without leaking private text', () => {
+  const observed = value => ({value,source:'site',confidence:'measured',date:'2026-12-23'})
+  const saved = {...project,conditions:{facts:{
+    access:observed('PRIVATE ACCESS DETAIL'),headroom:observed(84),garageGross:observed(120),garageNet:observed(110),
+  }}}
+  const before = renderPacket(saved,{createdAt:'2026-12-23T00:59:59+01:00'})
+  assert.match(before,/Verify garage access during the site visit/)
+  assert.match(before,/Measure clear garage headroom/)
+  assert.match(before,/Measured garage net area Unknown/)
+  assert.match(before,/Estimated net gain 180 ft²/)
+  assert.match(before,/Date pending verification/)
+  assert.match(before,/Prepared 2026-12-22/)
+  assert.doesNotMatch(before,/PRIVATE/)
+  const after = renderPacket(saved,{createdAt:'2026-12-22T23:00:00-01:00'})
+  assert.doesNotMatch(after,/Verify garage access|Measure clear garage headroom|Date pending verification|PRIVATE/)
+  assert.match(after,/Measured garage net area 110 ft²/)
+  assert.match(after,/exceeds the measured garage net area of 110 ft²/)
+  assert.match(after,/Prepared 2026-12-23/)
+})
+
 test('withholds a saved conversion that exceeds corrected gross area and keeps the underlying evidence', () => {
   const measured = value => ({value,source:'site',confidence:'measured',date:'2026-12-20'})
   const yard = {additionLeft:40,additionWidth:180,additionDepth:120,planReference:'A1 rev B',rule:{}}
-  const larger = saveConditions({...project,rearYard:yard},{garageGross:measured(220),garageNet:measured(210)})
+  const larger = saveConditions({...project,rearYard:yard},{garageGross:measured(220),garageNet:measured(210)},null,day)
   const selected = saveOptions(larger,{
     conversionNet:200,selected:'conversion',reason:'Keep the yard',
     additionFootprint:150,additionNet:130,additionPlanReference:'A1 rev A',
-  })
-  const corrected = JSON.parse(JSON.stringify(saveConditions(selected,{garageGross:measured(120)})))
+  },day)
+  const corrected = JSON.parse(JSON.stringify(saveConditions(selected,{garageGross:measured(120)},null,day)))
   const packet = renderPacket(corrected,{createdAt:date})
   assert.equal(corrected.options.estimates.conversionNet,200)
-  assert.equal(compareOptions(corrected)[0].gain,null)
+  assert.equal(compareOptions(corrected,day)[0].gain,null)
   assert.match(packet,/exceeds the measured garage gross area of 120 ft²/)
   assert.match(packet,/Measured garage net area Unknown/)
   assert.match(packet,/Garage gross area \(ft²\) · 120 · Site measurement or observation/)
@@ -59,7 +80,7 @@ test('withholds a saved conversion that exceeds corrected gross area and keeps t
   const legacy = {...corrected,options:{...corrected.options,choice:{...selected.options.choice,revision:corrected.revision}}}
   assert.match(renderPacket(legacy,{createdAt:date}),/Preferred path<\/strong> Undecided/)
   assert.throws(() => recordScenarioReview(legacy,{role:'Architect',date:'2026-12-20',next:'Review plans'},date),/Save a current option choice/)
-  assert.equal(compareOptions(saveOptions(corrected,{conversionNet:100}))[0].gain,100)
+  assert.equal(compareOptions(saveOptions(corrected,{conversionNet:100},day),day)[0].gain,100)
 })
 
 for (const [source, sourceLabel] of Object.entries(factSources)) {
@@ -68,17 +89,17 @@ for (const [source, sourceLabel] of Object.entries(factSources)) {
       const garageNet = {value:180,source,confidence,date:'2026-12-20'}
       const measured = source === 'site' && confidence === 'measured'
       const previous = saveOptions(project,{conversionNet:190})
-      const reopened = JSON.parse(JSON.stringify(saveConditions(previous,{garageNet})))
+      const reopened = JSON.parse(JSON.stringify(saveConditions(previous,{garageNet},null,day)))
       const packet = renderPacket(reopened,{createdAt:date})
       const measurePrompt = 'Measure the net area available for conversion.'
       assert.deepEqual(reopened.conditions.facts.garageNet,garageNet)
       assert.ok(packet.includes('Garage net usable area (ft²) · 180 · '+sourceLabel+' · '+garageNet.date+' · '+confidenceLabel))
       assert.ok(packet.includes('Measured garage net area '+(measured ? '180 ft²' : 'Unknown')))
       assert.equal(packet.includes(measurePrompt),!measured)
-      assert.equal(compareOptions(reopened)[0].gain,measured ? null : 190)
+      assert.equal(compareOptions(reopened,day)[0].gain,measured ? null : 190)
       assert.ok(packet.includes('Estimated net gain '+(measured ? 'Unknown' : '190 ft²')))
-      if (measured) assert.throws(() => saveOptions(reopened,{conversionNet:190}),/exceeds the measured garage net area/)
-      else assert.equal(saveOptions(reopened,{conversionNet:190}).options.estimates.conversionNet,190)
+      if (measured) assert.throws(() => saveOptions(reopened,{conversionNet:190},day),/exceeds the measured garage net area/)
+      else assert.equal(saveOptions(reopened,{conversionNet:190},day).options.estimates.conversionNet,190)
     })
   }
 }

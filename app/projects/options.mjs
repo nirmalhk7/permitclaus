@@ -1,4 +1,4 @@
-import { assessConditions, siteMeasurement } from './conditions.mjs'
+import { assessConditions, assessmentDay, currentCondition, siteMeasurement } from './conditions.mjs'
 import { assessRearYard } from '../rear-yard/geometry.mjs'
 import { createYardCase } from './yard.mjs'
 
@@ -9,10 +9,10 @@ export const optionFields = {
   additionNet:'Estimated addition net gain (ft²)',
 }
 
-export function currentChoice(project) {
+export function currentChoice(project, day = assessmentDay()) {
   const choice = project.options?.choice
   if (!choice || choice.revision !== project.revision) return null
-  const limit = garageAreaLimit(project.conditions?.facts)
+  const limit = garageAreaLimit(project.conditions?.facts,day)
   if (choice.option === 'conversion' && conversionAreaError(project.options.estimates?.conversionNet, limit)) return null
   return choice
 }
@@ -52,8 +52,8 @@ export function footprintEvidence(project) {
   return areas+' Areas agree to 0.01 ft² on '+yard.planReference+'.'
 }
 
-export function saveOptions(project, input) {
-  if (assessConditions(project.conditions?.facts).manual) throw new Error('This property needs a separate professional review.')
+export function saveOptions(project, input, day = assessmentDay()) {
+  if (assessConditions(project.conditions?.facts,day).manual) throw new Error('This property needs a separate professional review.')
   const estimates = Object.fromEntries(Object.entries(optionFields).map(([key,label]) => {
     const text = String(input[key] ?? '').trim()
     if (!text) return [key,null]
@@ -65,7 +65,7 @@ export function saveOptions(project, input) {
   if (estimates.additionFootprint !== null && estimates.additionNet > estimates.additionFootprint) {
     throw new Error('One-story net gain must fit within the proposed footprint.')
   }
-  const conversionError = conversionAreaError(estimates.conversionNet, garageAreaLimit(project.conditions?.facts))
+  const conversionError = conversionAreaError(estimates.conversionNet, garageAreaLimit(project.conditions?.facts,day))
   if (conversionError) throw new Error(conversionError)
   estimates.additionPlanReference = String(input.additionPlanReference ?? '').trim().slice(0, 200)
   estimates.additionRectangle = additionRectangleForSave(project,input.confirmAddition)
@@ -79,10 +79,10 @@ export function saveOptions(project, input) {
 const areaFormatter = new Intl.NumberFormat('en-US', {maximumSignificantDigits: 16})
 const area = value => areaFormatter.format(value) + ' ft²'
 
-function garageAreaLimit(facts) {
-  const net = siteMeasurement(facts?.garageNet)
+function garageAreaLimit(facts,day) {
+  const net = siteMeasurement(facts?.garageNet,day)
   if (net !== null) return {value:net,kind:'net'}
-  return {value:siteMeasurement(facts?.garageGross),kind:'gross'}
+  return {value:siteMeasurement(facts?.garageGross,day),kind:'gross'}
 }
 
 function conversionAreaError(estimate, limit) {
@@ -98,11 +98,11 @@ function garageAreaEvidence(limit) {
   return unknown+' Measured garage gross area '+area(limit.value)+' is an upper bound.'
 }
 
-export function decisionChecks(project, evidence, options = compareOptions(project)) {
-  if (!options.length) return []
-  const [conversion, addition] = options
+export function decisionChecks(project, evidence, options, day = assessmentDay()) {
+  const [conversion, addition] = options ?? compareOptions(project,day)
+  if (!conversion) return []
   const target = project.goal.area
-  const garage = siteMeasurement(project.conditions?.facts?.garageNet)
+  const garage = siteMeasurement(project.conditions?.facts?.garageNet,day)
   const checks = []
   if (garage !== null && garage < target) {
     const alternative = addition.gain >= target
@@ -114,7 +114,7 @@ export function decisionChecks(project, evidence, options = compareOptions(proje
     checks.push(above.name+' is estimated at '+area(above.gain)+' against the '+area(target)+
       ' goal. '+below.name+' is estimated at '+area(below.gain)+'.')
   }
-  const yard = createYardCase(project, evidence)
+  const yard = createYardCase(project, evidence, day)
   const geometry = yard && assessRearYard(yard, yard.original)
   if (geometry?.status === 'ready' && geometry.overlapIn > 0) {
     checks.push('The saved rear-addition rectangle overlaps the reviewed rear-yard line by '+geometry.overlapIn+
@@ -124,16 +124,16 @@ export function decisionChecks(project, evidence, options = compareOptions(proje
   return checks
 }
 
-export function compareOptions(project) {
+export function compareOptions(project, day = assessmentDay()) {
   const facts = project.conditions?.facts ?? {}
-  const conditions = assessConditions(facts)
+  const conditions = assessConditions(facts,day)
   if (conditions.manual) return []
   const estimates = project.options?.estimates ?? {}
-  const limit = garageAreaLimit(facts)
+  const limit = garageAreaLimit(facts,day)
   const conversionError = conversionAreaError(estimates.conversionNet, limit)
   const conversion = conversionError ? null : estimates.conversionNet ?? null
   const target = project.goal.area
-  const observed = key => ['historic','filing'].includes(facts[key]?.source) ? null : facts[key]?.value
+  const observed = key => currentCondition(facts[key],day)
   const disruption = observed('occupancy')
   const delta = gain => gain === null ? null : gain - target
   return [

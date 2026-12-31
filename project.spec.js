@@ -5,7 +5,8 @@ const home = 'http://localhost:3200'
 const residence = '/?address=100+2nd+Ave&id=301024'
 const polygon = { type:'Polygon', coordinates:[[[-122.461,37.787],[-122.460,37.787],[-122.460,37.786],[-122.461,37.786],[-122.461,37.787]]] }
 
-test.beforeEach(async ({context}) => {
+test.beforeEach(async ({page,context}) => {
+  await page.clock.setFixedTime(new Date('2026-12-22T12:00:00Z'))
   await context.route('**/api/lot?**', async route => {
     const id = new URL(route.request().url()).searchParams.get('id')
     const zoning = id === '0787001' ? 'P' : 'RM-1'
@@ -224,6 +225,47 @@ test('reopens a conversion estimate after correction of the measured gross garag
   await save.click()
   await expect(card).toContainText('120 ft² · 80 ft² short of goal')
   await expect(conditions).toContainText('Measure the net area available for conversion.')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+})
+
+test('keeps a future-dated garage observation and professional check pending after reload', async ({page}) => {
+  await page.clock.setFixedTime(new Date('2026-12-22T23:59:59Z'))
+  await openSyntheticBrief(page)
+  const conditions = page.getByRole('region',{name:'Existing conditions'})
+  await fillFact(conditions,'Garage access','PRIVATE ACCESS DETAIL')
+  await fillFact(conditions,'Garage clear headroom (in)','84')
+  await conditions.getByLabel('Professional role (optional)').fill('Architect')
+  await conditions.getByLabel('Professional check date').fill('2026-12-20')
+  const save = conditions.getByRole('button',{name:'Save existing conditions'})
+  await save.click()
+  await expect(conditions).toContainText('Architect checked revision 2')
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find(item => item.startsWith('permitclaus:briefs:v1:'))
+    const data = JSON.parse(localStorage.getItem(key))
+    const saved = data.projects.find(project => project.id === data.active).conditions
+    saved.facts.access.date = '2026-12-23'
+    saved.facts.headroom.date = '2026-12-23'
+    saved.review.date = '2026-12-23'
+    localStorage.setItem(key,JSON.stringify(data))
+  })
+  await page.reload()
+  const access = 'Verify garage access during the site visit.'
+  await expect(conditions).toContainText(access)
+  await expect(conditions).toContainText('Measure clear garage headroom during the site visit.')
+  await expect(conditions).toContainText('Professional check pending')
+  const [packet] = await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Download review packet'}).click()])
+  const document = await require('node:fs/promises').readFile(await packet.path(),'utf8')
+  expect(document).toContain(access)
+  expect(document).toContain('Date pending verification')
+  expect(document).not.toContain('PRIVATE ACCESS DETAIL')
+  await conditions.getByText('Edit existing conditions').click()
+  await conditions.getByLabel('Garage access source date').fill('2099-01-01')
+  await save.click()
+  await expect(brief(page).getByText(/Unsaved.*valid date on or before 2026-12-22/)).toBeVisible()
+  await page.clock.setFixedTime(new Date('2026-12-23T00:00:00Z'))
+  await page.reload()
+  await expect(conditions).not.toContainText(access)
+  await expect(conditions).toContainText('Architect checked revision 2 on 2026-12-23')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
 })
 
