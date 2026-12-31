@@ -413,7 +413,7 @@ test('reopens a reviewed option and marks the old packet superseded after a site
   await expect(history.getByText(/Revision 3.*Superseded packet/)).toBeVisible()
 })
 
-async function openSurveyBrief(page, overlays = []) {
+async function openSurveyBrief(page, overlays = [], zoningReferences = () => []) {
   await page.clock.setFixedTime(new Date('2026-12-22T12:00:00Z'))
   const synthetic = {
     address:'100 Synthetic Survey Way', eas_baseid:'990000001', parcel_number:'9999001',
@@ -431,7 +431,7 @@ async function openSurveyBrief(page, overlays = []) {
     })
     await route.fulfill({json:{
       parcelId:synthetic.parcel_number,revision:input.get('revision'),
-      sources:{parcel:source(['RH-1']),zoning:source(['RH-1']),height:source(['40-X']),
+      sources:{parcel:source(['RH-1']),zoning:{...source(['RH-1']),references:zoningReferences()},height:source(['40-X']),
         special:overlays.length ? source(overlays) : {...source([]),status:'no-matches'},rule:{...source([]),status:'unavailable'}},
     }})
   })
@@ -573,6 +573,49 @@ test('reopens the overlay review after the surveyed proposal moves on a new plan
   expect(document).toContain('Modeled plan: A1 rev B')
   expect(document).not.toContain('Synthetic west plan only')
   expect(document).not.toContain('<svg role="img"')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+})
+
+test('reopens a reviewed comparison when a mapped zoning citation changes', async ({page}) => {
+  const code = 'https://codelibrary.amlegal.com/codes/san_francisco/latest/sf_planning/0-0-0-'
+  const original = {label:'RH-1',section:'209.1',url:code+'19790#rid-0-0-0-20077'}
+  let references = [original]
+  await openSurveyBrief(page,[],() => references)
+  const evidence = page.getByRole('region',{name:'Project evidence'})
+  const findings = evidence.getByText(/Review sources and dispositions/)
+  await findings.click()
+  const zoning = evidence.getByRole('region',{name:'Mapped zoning districts'})
+  await expect(zoning.getByRole('link',{name:'RH-1 · §209.1'})).toHaveAttribute('href',original.url)
+  const comparison = page.getByRole('region',{name:'Option comparison'})
+  await comparison.getByLabel('Option to investigate').selectOption('addition')
+  await comparison.getByLabel('Reason for this choice').fill('PRIVATE CHOICE')
+  await comparison.getByRole('button',{name:'Save comparison'}).click()
+  const history = page.getByRole('region',{name:'Project history'})
+  await history.getByText('Record professional scenario review').click()
+  await history.getByLabel('Reviewer role').selectOption('Architect')
+  await history.getByLabel('Signoff date').fill('2026-12-22')
+  await history.getByLabel('Next action').fill('PRIVATE CONFIRMATION')
+  await history.getByRole('button',{name:'Save professional review'}).click()
+  const download = page.getByRole('button',{name:'Download review packet'})
+  await Promise.all([page.waitForEvent('download'),download.click()])
+  const revised = {...original,url:code+'19790#rid-0-0-0-60331'}
+  references = [revised,revised]
+  await evidence.getByRole('button',{name:'Refresh city evidence'}).click()
+  await expect(history).toContainText('Professional scenario review pending')
+  await page.reload()
+  await history.getByText(/Revision 4/).click()
+  const change = history.getByRole('row',{name:'Mapped zoning',exact:false})
+  await expect(change).toContainText(original.url)
+  await expect(change).toContainText(revised.url)
+  await expect(history.getByText(/Revision 3.*Superseded packet/)).toBeVisible()
+  await findings.click()
+  await expect(zoning.getByRole('link',{name:'RH-1 · §209.1'})).toHaveAttribute('href',revised.url)
+  const [packet] = await Promise.all([page.waitForEvent('download'),download.click()])
+  const document = await require('node:fs/promises').readFile(await packet.path(),'utf8')
+  expect(document).toContain('Mapped zoning citation for review')
+  expect(document).toContain('href="'+revised.url+'"')
+  expect(document).not.toContain(original.url)
+  expect(document).not.toContain('PRIVATE')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
 })
 

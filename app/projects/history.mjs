@@ -1,4 +1,5 @@
 import { assessmentDay, conditionFields, confidenceLevels, factSources, usableObservationDate } from './conditions.mjs'
+import { mappedCitationLabel, mappedZoningCitations } from '../evidence/mapped-citations.mjs'
 import { currentChoice } from './options.mjs'
 import { proposalRevision } from './review-scope.mjs'
 import { surveyFields } from './yard.mjs'
@@ -16,12 +17,14 @@ function mapEvidence(report, key) {
   const source = report?.sources?.[key]
   if (!source) return null
   const questions = (report.questions ?? []).filter(question => question.source === key && question.open)
+  const citations = key === 'zoning' ? mappedZoningCitations(source) : []
   return [
     source.datasetOrSection,
     sourceStatus[source.status] ?? source.status,
     source.scope,
     source.values?.join(', '),
     source.sourceDate ? (source.sourceDateBasis || 'Source date')+' '+source.sourceDate.slice(0,10) : 'Source date unknown',
+    ...citations.map(citation => 'Mapped citation '+mappedCitationLabel(citation)+' · '+citation.url),
     ...questions.map(question => question.text),
   ].filter(Boolean).join(' · ')
 }

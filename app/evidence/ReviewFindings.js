@@ -1,4 +1,5 @@
 import {evaluateFinding} from './reconcile.mjs'
+import {mappedCitationLabel, mappedZoningCitations} from './mapped-citations.mjs'
 import styles from './evidence.module.css'
 
 const findings = [
@@ -16,7 +17,8 @@ const statuses = {
   archive:'Archive reference'
 }
 
-function Source({source}) {
+function Source({source,kind}) {
+  const citations = kind === 'zoning' ? mappedZoningCitations(source) : []
   return <>
     <p>{statuses[source.status]}{source.values.length > 0 && ' · '+source.values.join(' · ')}</p>
     <dl>
@@ -28,9 +30,11 @@ function Source({source}) {
       <dt>Spatial scope</dt><dd>{source.scope}</dd>
       <dt>Revision</dt><dd>{source.revision}</dd>
     </dl>
-    {source.references?.length > 0 && <ul>{source.references.map((reference, index) =>
-      <li key={index}><a href={reference.url}>{reference.label}{reference.section && ' · §'+reference.section}</a></li>
-    )}</ul>}
+    {citations.length > 0 && <>
+      <p>Mapped zoning citations for review.</p>
+      <ul>{citations.map((reference, index) =>
+        <li key={index}><a href={reference.url}>{mappedCitationLabel(reference)}</a></li>)}</ul>
+    </>}
   </>
 }
 
@@ -78,7 +82,7 @@ export default function ReviewFindings({address,report,onReview,sessionOnly = fa
         return <section key={source} className={styles.finding} aria-label={label}>
           <h3>{label}</h3>
           <p><strong>{finding.status === 'review-required' ? 'Review required' : 'Preliminary evidence'}</strong></p>
-          {finding.sources.map(record => <Source key={record.datasetOrSection} source={record}/>)}
+          {finding.sources.map(record => <Source key={record.datasetOrSection} source={record} kind={source}/>)}
           {source === 'rule' && prior?.sources.rule && <details>
             <summary>Prior controlling rule · revision {prior.revision}</summary>
             <Source source={prior.sources.rule}/>

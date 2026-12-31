@@ -1,3 +1,5 @@
+import { withMappedZoningCitations } from './mapped-citations.mjs'
+
 // Product review threshold for DataSF map observations. It is never an effective date.
 export const MAP_SOURCE_MAX_AGE_DAYS = 180
 const day = 86_400_000
@@ -36,7 +38,7 @@ export function reconcileEvidence({parcelId, revision, asOf, sources, prior = nu
   if (prior && (prior.parcelId !== parcelId || prior.revision === revision))
     throw new TypeError('Prior evidence must be for the same parcel at a different revision')
 
-  sources = Object.fromEntries(Object.entries(sources).map(([id, source]) =>
+  sources = Object.fromEntries(Object.entries(withMappedZoningCitations(sources)).map(([id, source]) =>
     [id, {...structuredClone(source), revision}]
   ))
   const questions = []
