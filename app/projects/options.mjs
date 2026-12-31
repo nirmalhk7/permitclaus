@@ -21,18 +21,19 @@ export function footprintEvidence(project) {
   const yard = project.rearYard
   const estimates = project.options?.estimates
   const footprint = estimates?.additionFootprint
-  if (!yard || footprint == null) return 'Record the modeled rectangle and proposed footprint to compare their areas.'
+  const plans = 'Modeled plan: '+(yard?.planReference || 'Unknown')+'. Estimated plan: '+(estimates?.additionPlanReference || 'Unknown')+'.'
+  if (!yard || footprint == null) return plans+' Record the modeled rectangle and proposed footprint to compare their areas.'
   const rectangle = yard.additionWidth * yard.additionDepth / 144
   const format = new Intl.NumberFormat('en-US', {maximumFractionDigits: 2})
   const areas = 'Modeled rectangle: '+format.format(rectangle)+' ft². Proposed footprint: '+format.format(footprint)+' ft².'
   if (Math.round(rectangle * 100) !== Math.round(footprint * 100)) {
-    return areas+' Areas differ. Ask the architect to reconcile the designs before using this comparison.'
+    return areas+' Areas differ. '+plans+' Ask the architect to reconcile the designs before using this comparison.'
   }
   if (!yard.planReference || !estimates.additionPlanReference) {
-    return areas+' Plan reference missing. Record the same plan sheet and revision for both.'
+    return areas+' Plan reference missing. '+plans+' Record the same plan sheet and revision for both.'
   }
   if (yard.planReference !== estimates.additionPlanReference || estimates.additionRectangle !== yardFootprintKey(yard)) {
-    return areas+' Plan evidence needs review. Confirm the footprint against the current rectangle, plan sheet and revision.'
+    return areas+' Plan evidence needs review. '+plans+' Confirm the footprint against the current rectangle, plan sheet and revision.'
   }
   return areas+' Areas agree to 0.01 ft² on '+yard.planReference+'.'
 }

@@ -67,6 +67,11 @@ test('comparison and packet use the same area and plan evidence', async () => {
   const mismatch = save('360','320','A1 rev A')
   const stale = {...matched, rearYard:{...yard, planReference:'A1 rev B'}}
   const missing = save('150','130','')
+  const mismatchPacket = renderPacket(stale,{createdAt:date})
+  assert.match(mismatchPacket,/Modeled plan: A1 rev B/)
+  assert.match(mismatchPacket,/Estimated plan: A1 rev A/)
+  assert.match(mismatchPacket,/Estimated net gain 130 ft²/)
+  assert.match(renderPacket(missing,{createdAt:date}),/Estimated plan: Unknown/)
   for (const [saved,expected,gain] of [
     [matched,/agree to 0.01 ft²/,130],
     [mismatch,/150 ft².*360 ft².*Areas differ/,320],
