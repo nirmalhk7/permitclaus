@@ -1,5 +1,10 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { overlaps, ringBounds } from './footprint-overlap.mjs'
+import { inside } from './polygon-ring.mjs'
+
+export { ringBounds }
+export { buildingSelection, cityBuildings } from './neighborhood-buildings.mjs'
 
 export const blockSize = 100
 export const gridScale = 10000
@@ -17,31 +22,6 @@ export function sampleGrid(heightAt, x, y) {
   const north = y - bottom
   return (values[0]*(1-east) + values[1]*east)*(1-north)
     + (values[2]*(1-east) + values[3]*east)*north
-}
-
-export function ringBounds(ring) {
-  let west = Infinity, south = Infinity, east = -Infinity, north = -Infinity
-  for (const [x,z] of ring) {
-    west = Math.min(west,x)
-    east = Math.max(east,x)
-    south = Math.min(south,z)
-    north = Math.max(north,z)
-  }
-  return [west,south,east,north]
-}
-
-function inside([x,z], ring) {
-  let hit = false
-  for (let i = 0, j = ring.length - 1; i < ring.length; j=i++) {
-    const start = ring[i], end = ring[j]
-    const a = start[0], b = start[1], c = end[0], d = end[1]
-    if ((b > z) !== (d > z) && x < a + (c-a)*(z-b)/(d-b)) hit = !hit
-  }
-  return hit
-}
-
-function overlaps([a,b,c,d],[e,f,g,h]) {
-  return a < g && c > e && b < h && d > f
 }
 
 function rectangle(ring) {
@@ -295,36 +275,6 @@ export function pyramidGeometry() {
   const result = mergeGeometries(parts)
   parts.forEach(part=>part.dispose())
   return result.rotateY(-0.16)
-}
-
-// Index the current outlines in local meters so replacement is local even on dense blocks.
-export function cityBuildings(legacy, profiles, parcel) {
-  const cells = new Map()
-  const key = ([x,z])=>Math.floor(x/30)+','+Math.floor(z/30)
-  const contains = (rings,point)=>inside(point,rings[0]) && !rings.slice(1).some(hole=>inside(point,hole))
-  const mapped = profiles.map(feature=>{
-    const [left,top,right,bottom] = ringBounds(feature.rings[0])
-    const center = [(left+right)/2,(top+bottom)/2]
-    const selected = parcel.some(rings=>contains(rings,center))
-    const item = {...feature,selected,center}
-    for(let x=Math.floor(left/30);x<=Math.floor(right/30);x++) {
-      for(let z=Math.floor(top/30);z<=Math.floor(bottom/30);z++) {
-        const cell = x+','+z
-        if(!cells.has(cell)) cells.set(cell,[])
-        cells.get(cell).push(item)
-      }
-    }
-    return item
-  })
-  const remaining = legacy.filter(block=>{
-    const [left,top,right,bottom] = ringBounds(block.rings[0])
-    const center = [(left+right)/2,(top+bottom)/2]
-    const matches = cells.get(key(center))?.filter(item=>contains(item.rings,center))
-    if (!matches?.length) return true
-    if (block.selected && !parcel.length) matches.forEach(item=>item.selected=true)
-    return false
-  })
-  return [...remaining,...mapped]
 }
 
 function towerMesh({rings,profile,levels,height,minHeight=0},ground) {

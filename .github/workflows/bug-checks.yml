@@ -25,6 +25,6 @@ jobs:
         run: |
           NODE_OPTIONS="--require=$PWD/scripts/ci-local-fetch.cjs" npm start -- --hostname 127.0.0.1 --port 3200 > /tmp/permit-server.log 2>&1 &
           for attempt in {1..60}; do curl --silent --fail http://127.0.0.1:3200/ > /dev/null && break; sleep 1; done
-          npm test -- project.spec.js evidence.spec.js rear-yard.spec.js --fully-parallel --workers=2
+          npm test -- project.spec.js evidence.spec.js rear-yard.spec.js footprint-selection.spec.js --fully-parallel --workers=2
           npm test -- neighborhood.spec.js tower-shape.spec.js --fully-parallel --workers=2 --grep 'terrain interpolates|roof has eaves|missing or ambiguous|complete building parts|elevated building part|draped parcel vertices|bundled 3D profiles|Transamerica Pyramid replaces|ordinary building walls|city profiles replace|measured tower sections|Mission tower profile renders|all bundled city profiles|isolated measured Mission'
           npm test -- parcel.spec.js --fully-parallel --workers=2 --grep 'clears a tile warning|matches |suggests the full street name|requested map view|outside locations cannot resolve|nearby ranking'
