@@ -2,7 +2,7 @@ import { reconcileEvidence } from '../evidence/reconcile.mjs'
 import { mappedZoningCitations } from '../evidence/mapped-citations.mjs'
 import { safeRuleEvidence, supportedRule } from './reviewed-rule.mjs'
 import { reviewScope } from './review-scope.mjs'
-import { confirmsParcelScope } from './parcel-scope.mjs'
+import { confirmsParcelScope, pilotExclusionAfterRefresh, retainedPilotExclusion } from './parcel-scope.mjs'
 
 export const evidenceRevision = project => project.id+'-'+(project.revision+1)
 
@@ -15,7 +15,7 @@ function revisionEvidence(project,sources,dispositions,asOf) {
     parcelId:project.parcel.blockLot, revision:evidenceRevision(project),
     asOf,sources,prior:priorReport(project),dispositions,proposalScope:reviewScope(project),
   })
-  return {...project,revision:project.revision+1,evidence:report}
+  return {...project,revision:project.revision+1,evidence:report,pilotExclusion:retainedPilotExclusion(project)}
 }
 
 function material(report) {
@@ -38,13 +38,16 @@ export function saveEvidence(project, incoming, asOf = new Date().toISOString())
   const sources = {...incoming.sources}
   if (active?.sources.rule?.effectiveVersion && !sources.rule?.effectiveVersion) sources.rule = prior.sources.rule
   const next = revisionEvidence(project,sources,prior?.dispositions ?? [],asOf)
-  if (active && material(next.evidence) === material(active)) {
-    return {...project,evidence:reconcileEvidence({...prior,revision:project.id+'-'+project.revision,sources,asOf,prior:prior.previous,proposalScope:reviewScope(project)})}
+  const pilotExclusion = pilotExclusionAfterRefresh(project,next.evidence)
+  const sameEligibility = Boolean(next.pilotExclusion) === Boolean(pilotExclusion)
+  if (active && sameEligibility && material(next.evidence) === material(active)) {
+    const evidence = reconcileEvidence({...prior,revision:project.id+'-'+project.revision,sources,asOf,prior:prior.previous,proposalScope:reviewScope(project)})
+    return {...project,evidence,pilotExclusion:pilotExclusionAfterRefresh(project,evidence)}
   }
   if (project.parcelEvidencePending) {
-    return {...next,parcelEvidencePending:!confirmsParcelScope(project.parcel,next.evidence)}
+    return {...next,pilotExclusion,parcelEvidencePending:!confirmsParcelScope(project.parcel,next.evidence)}
   }
-  return next
+  return {...next,pilotExclusion}
 }
 
 export function saveDisposition(project, disposition, asOf = new Date().toISOString()) {

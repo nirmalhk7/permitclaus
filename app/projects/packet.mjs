@@ -1,5 +1,5 @@
 import { existingUses, intendedUses, priorities } from './brief.mjs'
-import { parcelEvidenceNotice, parcelScopeNotice, savedProjectScope } from './parcel-scope.mjs'
+import { parcelEvidenceNotice, parcelScopeNotice, pilotExclusionNotice, retainedPilotExclusion, savedProjectScope } from './parcel-scope.mjs'
 import { mappedCitationLabel, mappedZoningCitations } from '../evidence/mapped-citations.mjs'
 import { assessConditions, assessmentDay, completedCheck, conditionFields, confidenceLevels, factSources, usableObservationDate } from './conditions.mjs'
 import { compareOptions, currentChoice, footprintEvidence, optionNames } from './options.mjs'
@@ -139,8 +139,9 @@ export function renderPacket(project, {createdAt = new Date().toISOString(), sou
   const propertyUrl = 'https://sfplanninggis.org/pim?search='+encodeURIComponent(parcel.address)
   const scope = '<p>'+html(existingUses[goal.existingUse])+' · '+html(intendedUses[goal.intendedUse])+
     ' · '+html(ft(goal.area))+' extra usable area · '+html(priorities[goal.priority])+'</p>'
+  const referral = caseScope === 'outside' && retainedPilotExclusion(project) ? pilotExclusionNotice : scopeNotices[caseScope]
   const contents = pilot ? assessmentContents(project,{createdAt,sources,report,assessment,day}) :
-    '<h2>Scope and referral</h2><p>'+html(scopeNotices[caseScope] ?? 'Ask SF Planning to establish applicable use, parcel evidence and review scope.')+'</p>'
+    '<h2>Scope and referral</h2><p>'+html(referral ?? 'Ask SF Planning to establish applicable use, parcel evidence and review scope.')+'</p>'
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
     '<title>Permit Claus review packet · Revision '+html(revision)+'</title><style>'+
     'body{font:16px/1.5 system-ui,sans-serif;margin:2rem auto;padding:0 1rem;max-width:54rem;color:#192b23;overflow-wrap:anywhere}'+
