@@ -18,6 +18,7 @@ function OptionCard({option}) {
       <div data-priority={option.priority === 'yard'}><dt>Yard use</dt><dd>{option.yard}</dd></div>
       <div data-priority={option.priority === 'disruption'}><dt>Occupant disruption</dt><dd>{option.disruption}</dd></div>
       <div><dt>Evidence</dt><dd>{option.evidence}</dd></div>
+      <div><dt>Cost and budget</dt><dd>{option.costEvidence}</dd></div>
     </dl>
     <p>{option.question} <strong>{option.reviewer}</strong></p>
   </article>

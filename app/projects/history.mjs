@@ -45,6 +45,7 @@ function snapshot(project) {
     yard:project.rearYard ? {
       ...Object.fromEntries(Object.keys(surveyFields).map(key => [key,project.rearYard[key]])),
       measurementRef:project.rearYard.measurementRef,
+      planReference:project.rearYard.planReference,
       noOther:project.rearYard.noOther,
     } : null,
   })
@@ -69,12 +70,12 @@ function changeList(previous, next) {
     track(field.label,before?.value,after?.value,scopes)
     track(field.label+' evidence',factEvidence(before),factEvidence(after),scopes)
   }
-  for (const [key,label] of Object.entries({
-    conversionNet:'Conversion net estimate (ft²)',additionNet:'Addition net estimate (ft²)',additionFootprint:'Addition footprint (ft²)',
-  })) {
-    track(label,previous.estimates?.[key],next.estimates?.[key],[key === 'conversionNet' ? 'Garage conversion' : 'Rear addition','Client choice'])
-  }
   const yardScopes = ['Rear addition','Client choice']
+  track('Conversion net estimate (ft²)',previous.estimates?.conversionNet,next.estimates?.conversionNet,['Garage conversion','Client choice'])
+  track('Addition net estimate (ft²)',previous.estimates?.additionNet,next.estimates?.additionNet,yardScopes)
+  track('Addition footprint (ft²)',previous.estimates?.additionFootprint,next.estimates?.additionFootprint,yardScopes)
+  track('Modeled addition plan',previous.yard?.planReference || null,next.yard?.planReference || null,yardScopes)
+  track('Estimated addition plan',previous.estimates?.additionPlanReference || null,next.estimates?.additionPlanReference || null,yardScopes)
   for (const [key,label] of Object.entries(surveyFields)) {
     track(label,previous.yard?.[key],next.yard?.[key],yardScopes)
   }

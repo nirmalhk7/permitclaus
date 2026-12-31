@@ -28,6 +28,11 @@ test('unsupported use only exports scope and referral', () => {
   assert.doesNotMatch(html,/180 ft²|Department of Building Inspection|candidate options/i)
 })
 
+test('keeps missing cost sources unknown for both options and in the packet', () => {
+  const html = renderPacket(project,{createdAt:date})
+  assert.equal((html.match(/Cost and budget · Unknown · no cost source recorded\./g) ?? []).length,2)
+})
+
 test('stale references and missing sources remain open questions', () => {
   const html = renderPacket(project,{createdAt:'2028-01-01T00:00:00Z', sources:[]})
   assert.match(html,/Verify current agency guidance/)
@@ -61,11 +66,18 @@ test('comparison and packet use the same area and plan evidence', async () => {
   const matched = save('150','130','A1 rev A')
   const mismatch = save('360','320','A1 rev A')
   const stale = {...matched, rearYard:{...yard, planReference:'A1 rev B'}}
+  const shifted = {...matched, rearYard:{...yard, additionLeft:45}}
   const missing = save('150','130','')
+  const mismatchPacket = renderPacket(stale,{createdAt:date})
+  assert.match(mismatchPacket,/Modeled plan: A1 rev B/)
+  assert.match(mismatchPacket,/Estimated plan: A1 rev A/)
+  assert.match(mismatchPacket,/Estimated net gain 130 ft²/)
+  assert.match(renderPacket(missing,{createdAt:date}),/Estimated plan: Unknown/)
   for (const [saved,expected,gain] of [
     [matched,/agree to 0.01 ft²/,130],
     [mismatch,/150 ft².*360 ft².*Areas differ/,320],
     [stale,/Plan evidence needs review/,130],
+    [shifted,/Plan evidence needs review/,130],
     [missing,/Plan reference missing/,130],
   ]) {
     const finding = footprintEvidence(saved)
