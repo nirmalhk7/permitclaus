@@ -75,3 +75,14 @@ test('partial result sets disclose coverage, repeated permits and different reco
   assert.match(notes,/existing uses differ/)
   assert.throws(()=>attachFiling(project,'R20','work',1))
 })
+
+test('withholds contradictory or malformed reported event dates while retaining genuinely missing dates',()=>{
+  for (const key of ['filed_date','issued_date','completed_date','status_date']) {
+    for (const value of ['2031-09-02','2026-09-11','2026-02-30','2026-01-01oops']) {
+      const result = fetchRows([{...row,[key]:value}])
+      assert.equal(result.filings.status,'ambiguous',key+' '+value)
+      assert.throws(()=>attachFiling(result,'R12','use',1))
+    }
+  }
+  assert.equal(fetchRows([{...row,issued_date:'2026-09-10T00:00:00.000'}]).filings.status,'matched')
+})

@@ -12,7 +12,7 @@ export const projection = fields.join(',')
 const statuses = {
   unavailable:'Search unavailable. Retry or ask DBI for the parcel file.',
   empty:'No matching rows returned. Earlier work may be missing from this dataset.',
-  ambiguous:'Parcel, identifier or source date is ambiguous. Confirm original records with DBI.',
+  ambiguous:'Parcel, identifier or filing dates are ambiguous. Confirm original records with DBI.',
   matched:'Review these filings with DBI.',
   partial:'Only the first 20 rows are shown. Check DataSF for further records.',
 }
@@ -22,10 +22,19 @@ export function permittedFields(row) {
   return Object.fromEntries(fields.map(key=>[key,typeof row?.[key] === 'string' ? row[key].trim() : '']))
 }
 
+// DataSF calendar timestamps are local. Compare calendar days without shifting time zones.
+function validStamp(value,latest) {
+  const format = /^\d{4}-\d{2}-\d{2}(?:T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?Z?)?$/
+  return format.test(value) && usableObservationDate(value.slice(0,10),latest)
+}
+
 function validRecord(row,parcel,day) {
   const same = row.block === parcel.block && row.lot === parcel.lot
   const identified = row.record_id && row.permit_number
-  return same && identified && usableObservationDate(row.data_as_of.slice(0,10),day)
+  if (!same || !identified || !validStamp(row.data_as_of,day)) return false
+  const sourceDay = row.data_as_of.slice(0,10)
+  const events = [row.filed_date,row.issued_date,row.completed_date,row.status_date]
+  return events.every(value=>!value || validStamp(value,sourceDay))
 }
 
 function reconcile(rows,parcel,day) {
@@ -45,6 +54,9 @@ function reconcile(rows,parcel,day) {
 export function currentFilings(project) {
   const saved = project.filings
   if (saved?.revision !== project.revision || saved?.parcel !== project.parcel.blockLot) return null
+  if (saved.rows.some(row=>!validRecord(row,project.parcel,saved.day))) {
+    return {...saved,status:'ambiguous',rows:[],links:[]}
+  }
   return saved
 }
 
