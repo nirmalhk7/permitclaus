@@ -29,6 +29,14 @@ function material(report) {
   ])
 }
 
+// Same-day publication corrections can leave the project revision unchanged.
+function publicationVersions(versions, before, after) {
+  const updated = Object.entries(after.sources).filter(([id,source])=>source.sourceDate !== before.sources[id]?.sourceDate)
+  if (!updated.length) return versions
+  const increments = updated.map(([id])=>[id,(versions?.[id] ?? 0)+1])
+  return {...versions,...Object.fromEntries(increments)}
+}
+
 export function saveEvidence(project, incoming, asOf = new Date().toISOString()) {
   if (incoming.parcelId !== project.parcel.blockLot || incoming.revision !== evidenceRevision(project)) {
     throw new Error('Parcel evidence belongs to a different project revision. Reload and try again.')
@@ -42,7 +50,8 @@ export function saveEvidence(project, incoming, asOf = new Date().toISOString())
   const sameEligibility = Boolean(next.pilotExclusion) === Boolean(pilotExclusion)
   if (active && sameEligibility && material(next.evidence) === material(active)) {
     const evidence = reconcileEvidence({...prior,revision:project.id+'-'+project.revision,sources,asOf,prior:prior.previous,proposalScope:reviewScope(project)})
-    return {...project,evidence,pilotExclusion:pilotExclusionAfterRefresh(project,evidence)}
+    const sourceVersions = publicationVersions(project.sourceVersions,active,evidence)
+    return {...project,evidence,sourceVersions,pilotExclusion:pilotExclusionAfterRefresh(project,evidence)}
   }
   if (project.parcelEvidencePending) {
     return {...next,pilotExclusion,parcelEvidencePending:!confirmsParcelScope(project.parcel,next.evidence)}

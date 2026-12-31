@@ -413,7 +413,10 @@ test('reopens a reviewed option and marks the old packet superseded after a site
   await expect(history.getByText(/Revision 3.*Superseded packet/)).toBeVisible()
 })
 
-async function openSurveyBrief(page, overlays = [], zoningReferences = () => [], zoning = () => 'RH-1', zoningStatus = () => 'matched') {
+async function openSurveyBrief(page, {
+  overlays = [], zoningReferences = () => [], zoning = () => 'RH-1',
+  zoningStatus = () => 'matched', heightPublication = () => '2026-12-19',
+} = {}) {
   await page.clock.setFixedTime(new Date('2026-12-22T12:00:00Z'))
   const synthetic = {
     address:'100 Synthetic Survey Way', eas_baseid:'990000001', parcel_number:'9999001',
@@ -433,7 +436,7 @@ async function openSurveyBrief(page, overlays = [], zoningReferences = () => [],
     const zoningRecord = {...source(status === 'matched' ? [zoning()] : []),status}
     await route.fulfill({json:{
       parcelId:synthetic.parcel_number,revision:input.get('revision'),
-      sources:{parcel:{...zoningRecord,scope:'parcel boundary'},zoning:{...zoningRecord,references:zoningReferences()},height:source(['40-X']),
+      sources:{parcel:{...zoningRecord,scope:'parcel boundary'},zoning:{...zoningRecord,references:zoningReferences()},height:{...source(['40-X']),sourceDate:heightPublication()},
         special:overlays.length ? source(overlays) : {...source([]),status:'no-matches'},rule:{...source([]),status:'unavailable'}},
     }})
   })
@@ -542,7 +545,7 @@ test('checks a reviewed surveyed addition from the parcel and includes its diagr
 })
 
 test('reopens the overlay review after the surveyed proposal moves on a new plan revision', async ({page}) => {
-  await openSurveyBrief(page,['Synthetic overlay district'])
+  await openSurveyBrief(page,{overlays:['Synthetic overlay district']})
   const yard = await saveFixtureYard(page)
   const evidence = page.getByRole('region',{name:'Project evidence'})
   const overlay = evidence.getByRole('region',{name:'Mapped special-use districts'})
@@ -582,7 +585,7 @@ test('reopens a reviewed comparison when a mapped zoning citation changes', asyn
   const code = 'https://codelibrary.amlegal.com/codes/san_francisco/latest/sf_planning/0-0-0-'
   const original = {label:'RH-1',section:'209.1',url:code+'19790#rid-0-0-0-20077'}
   let references = [original]
-  await openSurveyBrief(page,[],() => references)
+  await openSurveyBrief(page,{zoningReferences:() => references})
   const evidence = page.getByRole('region',{name:'Project evidence'})
   const findings = evidence.getByText(/Review sources and dispositions/)
   await findings.click()
@@ -623,7 +626,7 @@ test('reopens a reviewed comparison when a mapped zoning citation changes', asyn
 
 test('requires explicit reconciliation when a saved parcel scope changes before export', async ({page}) => {
   let district = 'RH-1'
-  await openSurveyBrief(page,[],() => [],() => district)
+  await openSurveyBrief(page,{zoning:() => district})
   await expect(page.getByRole('button',{name:'Refresh city evidence'})).toBeVisible()
   const comparison = page.getByRole('region',{name:'Option comparison'})
   const history = page.getByRole('region',{name:'Project history'})
@@ -666,7 +669,7 @@ test('requires explicit reconciliation when a saved parcel scope changes before 
 test('keeps confirmed pilot exclusion through a failed zoning refresh and reload', async ({page}) => {
   let district = 'RH-1'
   let status = 'matched'
-  await openSurveyBrief(page,[],() => [],() => district,() => status)
+  await openSurveyBrief(page,{zoning:() => district,zoningStatus:() => status})
   const evidence = page.getByRole('region',{name:'Project evidence'})
   const refresh = evidence.getByRole('button',{name:'Refresh city evidence'})
   await expect(refresh).toBeVisible()
@@ -953,8 +956,8 @@ const filing = {
   existing_use:'dwelling',proposed_use:'office',permit_type_definition:'alterations',description:'PRIVATE DESCRIPTION',
 }
 
-async function openInbox(page,option="conversion") {
-  await openSurveyBrief(page)
+async function openInbox(page,option="conversion",heightPublication) {
+  await openSurveyBrief(page,{heightPublication})
   await expect(brief(page)).toContainText('Parcel evidence saved')
   const comparison = page.getByRole('region',{name:'Option comparison'})
   await comparison.getByLabel('Option to investigate').selectOption(option)
@@ -1085,7 +1088,8 @@ for (const [option,topic,summary,threshold] of [
   ['conversion','Has the height and bulk districts changed','Confirm the current height map','2027-06-17T00:00:00.000Z'],
 ]) {
   test('owner response stays open after gathering documents for '+option+(threshold ? ' after the source age threshold' : ''),async ({page})=>{
-    await openInbox(page,option)
+    let publication = '2026-12-19T00:00:00.000Z'
+    await openInbox(page,option,()=>publication)
     const plan = page.getByRole('region',{name:'Permit preparation'})
     if (threshold) {
       for (const instant of ['2027-06-16T23:59:59.999Z',threshold]) {
@@ -1120,6 +1124,22 @@ for (const [option,topic,summary,threshold] of [
     expect(html).toContain(summary)
     expect(html).toContain('DBI · Phone · '+date+' · Follow-up needed')
     expect(html).not.toContain('PRIVATE')
+    if (threshold) {
+      const evidence = page.getByRole('region',{name:'Project evidence'})
+      await evidence.getByText(/Review sources and dispositions/).click()
+      const history = page.getByRole('region',{name:'Project history'})
+      for (const sourceDate of ['2026-12-19T01:00:00.000Z',publication]) {
+        publication = sourceDate
+        await evidence.getByRole('button',{name:'Refresh city evidence'}).click()
+        await expect(evidence).toContainText(sourceDate)
+        await expect(plan).not.toContainText(summary)
+        await expect(history).toContainText('Recheck needed for packet')
+      }
+      await page.reload()
+      await expect(plan).not.toContainText(summary)
+      const [updated] = await Promise.all([page.waitForEvent('download'),page.getByText('Download review packet').click()])
+      expect(await require('node:fs/promises').readFile(await updated.path(),'utf8')).not.toContain(summary)
+    }
     await brief(page).getByLabel('Extra usable area (ft²)').fill('180')
     await brief(page).getByRole('button',{name:'Save brief',exact:true}).click()
     await expect(plan).toHaveCount(0)

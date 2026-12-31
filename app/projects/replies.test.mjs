@@ -96,11 +96,12 @@ test('agency reply validation uses the same instant as the evidence question',()
   assert.throws(()=>saveReply(revised,proposed,at(1)),/question or response changed/)
 })
 
-test('same-day publication correction reopens the affected question only',()=>{
+test('same-day source corrections retire replies even if the publication timestamp returns',()=>{
   const asOf = '2027-06-18T15:00:00.000Z'
   const source = {status:'matched',scope:'parcel intersection',values:['40-X'],sourceDate:'2026-12-19T12:00:00.000Z',
     retrievedAt:'2026-12-22T12:00:00.000Z',url:'https://data.sf.gov/d/acdm-wktn'}
-  const refresh = (p,height)=>saveEvidence(p,{parcelId:parcel.blockLot,revision:evidenceRevision(p),sources:{height}},asOf)
+  const refresh = (p,height,special = {...source,status:'no-matches',values:[]})=>
+    saveEvidence(p,{parcelId:parcel.blockLot,revision:evidenceRevision(p),sources:{height,special}},asOf)
   const initial = refresh(project,source)
   initial.options = {choice:{option:'conversion',revision:initial.revision}}
   const report = p=>currentEvidence(p,asOf)
@@ -111,6 +112,9 @@ test('same-day publication correction reopens the affected question only',()=>{
   const shared = save(save(initial,topic.key,'Verify old map sheet'),view(initial).topics[0].key,'Check the proposed scope')
   const context = p=>packetContext(p,parcel,report(p),asOf)
   assert.equal(context(refresh(shared,source)),context(shared))
+  const unrelated = refresh(shared,source,{...report(shared).sources.special,sourceDate:'2026-12-19T14:00:00.000Z'})
+  assert.deepEqual(view(unrelated).current.map(r=>r.summary),['Verify old map sheet','Check the proposed scope'])
+  assert.ok(view(unrelated).topics.some(t=>t.key === topic.key))
   const downloaded = recordPacket(shared,asOf,context(shared))
   const changed = refresh(downloaded,{...source,sourceDate:'2026-12-19T14:00:00.000Z'})
   assert.equal(changed.revision,shared.revision)
@@ -121,6 +125,18 @@ test('same-day publication correction reopens the affected question only',()=>{
   const packet = renderPacket(changed,{createdAt:asOf,evidence:report(changed)})
   assert.doesNotMatch(packet,/Verify old map sheet/)
   assert.match(packet,/Check the proposed scope/)
+  const restored = JSON.parse(JSON.stringify(refresh(changed,source)))
+  const current = view(restored).topics.find(t=>t.label === topic.label)
+  const stale = {...input,key:topic.key,version:view(shared).version}
+  assert.throws(()=>saveReply(restored,stale,asOf),/question or response changed/)
+  assert.equal(restored.replies.length,2)
+  const restoredPacket = renderPacket(restored,{createdAt:asOf,evidence:report(restored)})
+  assert.doesNotMatch(restoredPacket,/Verify old map sheet/)
+  assert.match(restoredPacket,/Check the proposed scope/)
+  assert.equal(revisionStatus(restored,restored.revision,context(restored)).packet,'Recheck needed for')
+  assert.equal(context(refresh(restored,source)),context(restored))
+  assert.match(renderPacket(save(restored,current.key,'Check the restored map'),
+    {createdAt:asOf,evidence:report(restored)}),/Check the restored map/)
 })
 
 test('backdated replies stay historical and same-date updates use save order',()=>{

@@ -47,6 +47,7 @@ export function packetContext(project,parcel,evidence,asOf) {
     agencySources.map(source=>[source.checked,currentGuidance(source,asOf)]),
     evidence?.questions.map(q=>[q.evidenceKey,q.open]),
     Object.entries(evidence?.sources ?? {}).map(([id,source])=>[id,source.sourceDate,source.retrievedAt]),
+    ...(project.sourceVersions ? [project.sourceVersions] : []),
   ])
 }
 

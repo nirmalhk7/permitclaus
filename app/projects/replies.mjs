@@ -15,10 +15,13 @@ function questions(project,plan) {
     return {key:JSON.stringify([...scope,id,label]),label}
   }
   const topics = plan.items.map(item=>topic(item.id,item.action))
-  const provenance = new Map(plan.evidenceQuestions.map(q=>[q.text,q.evidenceKey]))
+  const provenance = new Map(plan.evidenceQuestions.map(q=>[q.text,q]))
   for (const warning of plan.warnings) {
-    const evidenceKey = provenance.get(warning)
-    topics.push(topic(evidenceKey ? ['question',evidenceKey] : 'question',warning))
+    const question = provenance.get(warning)
+    const version = question && project.sourceVersions?.[question.source]
+    // Preserve identities written before a source's first publication correction.
+    const id = question ? ['question',question.evidenceKey] : 'question'
+    topics.push(topic(version ? [...id,version] : id,warning))
   }
   const saved = currentFilings(project)
   for (const link of saved?.links ?? []) {
