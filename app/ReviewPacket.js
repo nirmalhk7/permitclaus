@@ -1,6 +1,6 @@
 import { recordPacket } from './projects/history.mjs'
 import { currentEvidence } from './projects/evidence.mjs'
-import { renderPacket } from './projects/packet.mjs'
+import { renderPacket, packetContext } from './projects/packet.mjs'
 
 export function downloadFile(content, type, name) {
   const url = URL.createObjectURL(new Blob([content], {type}))
@@ -22,7 +22,7 @@ export default function ReviewPacket({project,parcel,onExport}) {
       const saved = onExport(current => {
         const evidence = currentEvidence(current,createdAt)
         content = renderPacket(current,{createdAt,evidence,currentParcel:parcel})
-        return recordPacket(current,createdAt)
+        return recordPacket(current,createdAt,packetContext(current,parcel,evidence,createdAt))
       })
       if (!saved) return
       downloadFile(content,'text/html;charset=utf-8','permit-claus-brief-'+project.number+'-revision-'+project.revision+'.html')

@@ -1,3 +1,6 @@
+import { packetContext } from './projects/packet.mjs'
+import PermitPath from './PermitPath'
+import { savePathway } from './projects/pathway.mjs'
 import { useEffect, useState } from 'react'
 import ExistingConditions from './ExistingConditions'
 import ProjectOptions from './ProjectOptions'
@@ -155,9 +158,11 @@ export default function ProjectBrief({parcel}) {
             const next = saveYardRule(project,yard.rule)
             return {...next,rearYard:{...yard,revision:next.revision,measuredHouse:measuredHouseKey(project.conditions?.facts)}}
           }, 'Reviewed yard case saved.')}/>}
+      {pilot && <PermitPath onChange={saveProjectChange} project={draft} parcel={parcel} day={day} evidence={evidence} onSave={input =>
+        saveProjectChange(project => savePathway(project,input,undefined,parcel), 'Permit checklist saved on this device.')}/>}
       <ReviewPacket project={draft} parcel={parcel} onExport={mutate =>
         saveProjectChange(mutate, 'Packet recorded in project history.')}/>
-      <ProjectHistory key={'history:'+draft.id+':'+draft.revision} project={draft} day={day} reviewAllowed={pilot} onReview={review =>
+      <ProjectHistory context={packetContext(draft,parcel,evidence,asOf)} key={'history:'+draft.id+':'+draft.revision} project={draft} day={day} reviewAllowed={pilot} onReview={review =>
         saveProjectChange(project => recordScenarioReview(project,review,undefined,parcel), 'Professional review saved on this device.')}/>
       <PilotLog/>
     </>}

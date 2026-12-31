@@ -1,3 +1,6 @@
+import { replyLog, outcomes } from './replies.mjs'
+import { dataset, recordsOffice } from './filings.mjs'
+import { pathway, routes, processGuide } from './pathway.mjs'
 import { existingUses, intendedUses, priorities } from './brief.mjs'
 import { parcelEvidenceNotice, parcelScopeNotice, pilotExclusionNotice, retainedPilotExclusion, savedProjectScope } from './parcel-scope.mjs'
 import { mappedCitationLabel, mappedZoningCitations } from '../evidence/mapped-citations.mjs'
@@ -23,8 +26,29 @@ const ft = value => value === null ? 'Unknown' : Number(value).toLocaleString('e
 function link(url, title) {
   try {
     if (new URL(url).protocol === 'https:') return '<a href="'+html(url)+'">'+html(title)+'</a>'
-  } catch {}
+  } catch { /* Keep an invalid source label as plain text. */ }
   return html(title)
+}
+
+function currentGuidance(source,date) {
+  const age = Date.parse(date) - Date.parse(source?.checked)
+  return Number.isFinite(age) && age >= 0 && age <= 180*86400000
+}
+
+// Compare time-sensitive inputs, without retaining another copy of private project data.
+export function packetContext(project,parcel,evidence,asOf) {
+  const day = assessmentDay(asOf)
+  const scope = savedProjectScope(project,parcel,evidence)
+  const review = completedCheck(project.scenarioReview,project.revision,day)
+  const plan = pathway(project,evidence,day,parcel)
+  return JSON.stringify([
+    replyLog(project,plan,day).current.map(row=>row.number),
+    scope, review?.recordedAt, plan?.checked, plan?.route, plan?.warnings,
+    agencySources.map(source=>[source.checked,currentGuidance(source,asOf)]),
+    evidence?.questions.map(q=>[q.evidenceKey,q.open]),
+    Object.entries(evidence?.sources ?? {}).map(([id,source])=>[id,source.sourceDate,source.retrievedAt]),
+    ...(project.sourceVersions ? [project.sourceVersions] : []),
+  ])
 }
 
 function tasksFor(choice, sources, date) {
@@ -43,8 +67,7 @@ function tasksFor(choice, sources, date) {
   ]
   for (const [id,agency,trigger,owner,document] of route) {
     const source = sources.find(item => item.id === id)
-    const age = Date.parse(date) - Date.parse(source?.checked)
-    const current = Number.isFinite(age) && age >= 0 && age <= 180*86_400_000
+    const current = currentGuidance(source,date)
     ask(agency,trigger,owner,document,current ? source.title : 'Verify current agency guidance; source missing or needs recheck.')
   }
   return rows
@@ -56,7 +79,7 @@ function yardDiagram(project, report, day) {
   const plan = assessRearYard(yard,yard.original)
   let verdict
   if (plan.status === 'ready') {
-    try { verdict = compareVerification(plan,independentlyCheckDepth(plan.request)) } catch {}
+    try { verdict = compareVerification(plan,independentlyCheckDepth(plan.request)) } catch { /* Withhold the diagram when verification fails. */ }
   }
   if (!verdict) return '<h2>Rear-yard constraint</h2><p>Professional review required. Confirm the survey, current rule and independent depth check before using a diagram.</p>'
   const rect = (box,style) => box ? '<rect x="'+box.minX+'" y="'+box.minY+'" width="'+(box.maxX-box.minX)+
@@ -85,6 +108,27 @@ function observationConfidence(fact, day) {
   return usableObservationDate(fact.date,day) ? confidence : 'Date pending verification · Recorded confidence '+confidence
 }
 
+function replyContents(entries) {
+  const rows = entries.map(row=>{
+    if (row.share !== true) return row.status === 'recorded' ? '' : '<li>'+html(outcomes[row.status])+' · '+html(row.label)+'</li>'
+    const line = [row.agency,row.channel,row.date,outcomes[row.status],row.label,row.summary].join(' · ')
+    return '<li>'+html(line)+'</li>'
+  }).join('')
+  return rows ? '<h3>Agency follow-up</h3><p>Owner-reported, unverified. No approval established.</p><ul>'+rows+'</ul>' : ''
+}
+
+function preparation(plan) {
+  if (!plan) return ''
+  const route = routes[plan.route]+(plan.contact ? ' · Owner reports Planning response on '+plan.contact : '')
+  const rows = plan.items.map(item=>'<li><strong>'+(item.gathered ? 'Gathered' : 'To gather')+
+    '</strong> · '+html(item.owner)+' · '+html(item.action)+' '+link(item.url,item.label)+'</li>')
+  return '<h2>Prepare for permit review</h2><p>'+html(plan.context)+'</p><p>'+html(route)+'</p>'+
+    '<p>'+html(plan.summary)+' · Owner checklist only. City requirements and approval remain unconfirmed.</p>'+
+    '<h3>Questions for the Planning Counter</h3><p>'+html(plan.inquiry).replaceAll('\n','<br>').replace(dataset,link(dataset,'DataSF building permits')+' · '+link(recordsOffice,'DBI Records'))+'</p>'+
+    link(processGuide,'Planning approval process')+
+    '<ol>'+rows.join('')+'</ol><p>Sources checked '+html(plan.checked)+'</p>'
+}
+
 function assessmentContents(project, {createdAt,sources,report,assessment,day}) {
   const choice = currentChoice(project,day)
   const questions = report ? report.questions.filter(question => question.open).map(question => question.text) :
@@ -97,6 +141,7 @@ function assessmentContents(project, {createdAt,sources,report,assessment,day}) 
   const options = compareOptions(project,day).map(option => '<article><h3>'+html(option.name)+'</h3><p>Estimated net gain '+
     html(ft(option.gain))+' · Added footprint '+html(ft(option.footprint))+'</p><p>'+html(option.yard)+
     '</p><p>'+html(option.evidence)+'</p><p>Cost and budget · '+html(option.costEvidence)+'</p><p>'+html(option.question)+' <strong>'+html(option.reviewer)+'</strong></p></article>').join('')
+  const plan = pathway(project,report,day)
   const next = nextEvidence(project,report,null,day)
   const steps = tasksFor(choice,sources,createdAt).map(task => '<li><strong>'+html(task.agency)+'</strong> · Open'+
     '<dl><dt>Trigger</dt><dd>'+html(task.trigger)+'</dd><dt>Responsible role</dt><dd>'+html(task.owner)+
@@ -118,7 +163,7 @@ function assessmentContents(project, {createdAt,sources,report,assessment,day}) 
     (facts ? '<ul>'+facts+'</ul>' : '<p>Measurements pending.</p>')+
     '<h2>Candidate options</h2>'+options+'<p>'+html(footprintEvidence(project))+'</p>'+
     '<p><strong>Preferred path</strong> '+html(choice ? optionNames[choice.option] : 'Undecided')+'</p>'+
-    yardDiagram(project,report,day)+'<h2>Next evidence decision</h2><p>'+html(next.fact)+'</p><p>Responsible: '+html(next.role)+' · Source: '+html(next.source)+' · Dependency: '+html(next.dependency)+'</p><p>Review route, fees and timing remain unknown until the agencies confirm the scope.</p><h2>Checklist and document gaps</h2><p>Professional preparation and potential city review steps. Ask the agencies to confirm requirements for this case.</p>'+
+    preparation(plan)+replyContents(replyLog(project,plan,day).current)+yardDiagram(project,report,day)+'<h2>Next evidence decision</h2><p>'+html(next.fact)+'</p><p>Responsible: '+html(next.role)+' · Source: '+html(next.source)+' · Dependency: '+html(next.dependency)+'</p><p>Review route, fees and timing remain unknown until the agencies confirm the scope.</p><h2>Checklist and document gaps</h2><p>Professional preparation and potential city review steps. Ask the agencies to confirm requirements for this case.</p>'+
     '<ol>'+steps+'</ol><h2>Open questions</h2><ul>'+
     assessment.questions.map(question => '<li>Architect · '+html(question)+'</li>').join('')+
     questions.map(question => '<li>Permit coordinator · '+html(question)+'</li>').join('')+

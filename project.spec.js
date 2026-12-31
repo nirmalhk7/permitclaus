@@ -413,7 +413,10 @@ test('reopens a reviewed option and marks the old packet superseded after a site
   await expect(history.getByText(/Revision 3.*Superseded packet/)).toBeVisible()
 })
 
-async function openSurveyBrief(page, overlays = [], zoningReferences = () => [], zoning = () => 'RH-1', zoningStatus = () => 'matched') {
+async function openSurveyBrief(page, {
+  overlays = [], zoningReferences = () => [], zoning = () => 'RH-1',
+  zoningStatus = () => 'matched', heightPublication = () => '2026-12-19',
+} = {}) {
   await page.clock.setFixedTime(new Date('2026-12-22T12:00:00Z'))
   const synthetic = {
     address:'100 Synthetic Survey Way', eas_baseid:'990000001', parcel_number:'9999001',
@@ -433,7 +436,7 @@ async function openSurveyBrief(page, overlays = [], zoningReferences = () => [],
     const zoningRecord = {...source(status === 'matched' ? [zoning()] : []),status}
     await route.fulfill({json:{
       parcelId:synthetic.parcel_number,revision:input.get('revision'),
-      sources:{parcel:{...zoningRecord,scope:'parcel boundary'},zoning:{...zoningRecord,references:zoningReferences()},height:source(['40-X']),
+      sources:{parcel:{...zoningRecord,scope:'parcel boundary'},zoning:{...zoningRecord,references:zoningReferences()},height:{...source(['40-X']),sourceDate:heightPublication()},
         special:overlays.length ? source(overlays) : {...source([]),status:'no-matches'},rule:{...source([]),status:'unavailable'}},
     }})
   })
@@ -542,7 +545,7 @@ test('checks a reviewed surveyed addition from the parcel and includes its diagr
 })
 
 test('reopens the overlay review after the surveyed proposal moves on a new plan revision', async ({page}) => {
-  await openSurveyBrief(page,['Synthetic overlay district'])
+  await openSurveyBrief(page,{overlays:['Synthetic overlay district']})
   const yard = await saveFixtureYard(page)
   const evidence = page.getByRole('region',{name:'Project evidence'})
   const overlay = evidence.getByRole('region',{name:'Mapped special-use districts'})
@@ -582,7 +585,7 @@ test('reopens a reviewed comparison when a mapped zoning citation changes', asyn
   const code = 'https://codelibrary.amlegal.com/codes/san_francisco/latest/sf_planning/0-0-0-'
   const original = {label:'RH-1',section:'209.1',url:code+'19790#rid-0-0-0-20077'}
   let references = [original]
-  await openSurveyBrief(page,[],() => references)
+  await openSurveyBrief(page,{zoningReferences:() => references})
   const evidence = page.getByRole('region',{name:'Project evidence'})
   const findings = evidence.getByText(/Review sources and dispositions/)
   await findings.click()
@@ -623,7 +626,7 @@ test('reopens a reviewed comparison when a mapped zoning citation changes', asyn
 
 test('requires explicit reconciliation when a saved parcel scope changes before export', async ({page}) => {
   let district = 'RH-1'
-  await openSurveyBrief(page,[],() => [],() => district)
+  await openSurveyBrief(page,{zoning:() => district})
   await expect(page.getByRole('button',{name:'Refresh city evidence'})).toBeVisible()
   const comparison = page.getByRole('region',{name:'Option comparison'})
   const history = page.getByRole('region',{name:'Project history'})
@@ -666,7 +669,7 @@ test('requires explicit reconciliation when a saved parcel scope changes before 
 test('keeps confirmed pilot exclusion through a failed zoning refresh and reload', async ({page}) => {
   let district = 'RH-1'
   let status = 'matched'
-  await openSurveyBrief(page,[],() => [],() => district,() => status)
+  await openSurveyBrief(page,{zoning:() => district,zoningStatus:() => status})
   const evidence = page.getByRole('region',{name:'Project evidence'})
   const refresh = evidence.getByRole('button',{name:'Refresh city evidence'})
   await expect(refresh).toBeVisible()
@@ -896,3 +899,250 @@ test('shows the area tradeoff and keeps a same-value provenance correction visib
   await expect(change).toContainText(/Site measurement.*Measured/)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
 })
+
+for (const [option,route,expected] of [
+  ['addition','prj','Small Residential Project Application'],
+  ['conversion','concurrent','Confirm a combined plan set'],
+]) {
+  test('owner permit checklist follows the saved '+option+' through export and revision',async ({page,context})=>{
+    await openSurveyBrief(page)
+    await expect(brief(page)).toContainText('Parcel evidence saved')
+    await page.clock.setFixedTime(new Date('2026-12-31T12:00:00Z'))
+    const plan = page.getByRole('region',{name:'Permit preparation'})
+    await expect(plan).toHaveCount(0)
+    const comparison = page.getByRole('region',{name:'Option comparison'})
+    await comparison.getByLabel('Option to investigate').selectOption(option)
+    await comparison.getByLabel('Reason for this choice').fill('PRIVATE REASON')
+    await comparison.getByRole('button',{name:'Save comparison'}).click()
+    await expect(plan).toContainText('9999 / 001')
+    await expect(plan).toContainText('Resolve with Planning')
+    await plan.getByText('Prepare a question for the Planning Counter').click()
+    await expect(plan.getByLabel('Inquiry for review')).toHaveValue(/9999 \/ 001/)
+    await expect(plan.getByLabel('Inquiry for review')).not.toHaveValue(/PRIVATE/)
+    await context.grantPermissions(['clipboard-write','clipboard-read'])
+    await plan.getByRole('button',{name:'Copy inquiry'}).press('Enter')
+    await expect(plan).toContainText('Copied.')
+    expect(await page.evaluate(()=>navigator.clipboard.readText())).toContain('9999 / 001')
+    await plan.getByLabel('Route reported by Planning').selectOption(route)
+    await plan.getByLabel('Planning response date').fill('2027-01-01')
+    const save = plan.getByRole('button',{name:'Save permit checklist'})
+    await save.click()
+    await expect(brief(page)).toContainText('Unsaved. Record a valid Planning response date')
+    await plan.getByLabel('Planning response date').fill('2026-12-30')
+    await plan.getByRole('checkbox',{name:/Architect · (Draw|Document)/}).check()
+    await save.click()
+    await expect(plan).toContainText(expected)
+    await page.reload()
+    await expect(plan.getByRole('checkbox',{name:/Architect · (Draw|Document)/})).toBeChecked()
+    await expect(plan).toContainText(/1 of \d gathered/)
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(320)
+    const [download] = await Promise.all([page.waitForEvent('download'),page.getByText('Download review packet').click()])
+    const offline = await context.newPage()
+    await offline.route('**/*',r=>r.abort())
+    await offline.setContent(await require('node:fs/promises').readFile(await download.path(),'utf8'))
+    await expect(offline.locator('body')).toContainText(expected)
+    await expect(offline.locator('body')).toContainText('Gathered · Architect')
+    await expect(offline.locator('body')).not.toContainText('PRIVATE REASON')
+    if (option === 'conversion') await expect(plan).not.toContainText('Small Residential Project Application')
+    await brief(page).getByLabel('Extra usable area (ft²)').fill('250')
+    await brief(page).getByRole('button',{name:'Save brief',exact:true}).click()
+    await expect(plan).toHaveCount(0)
+    await expect(page.getByRole('region',{name:'Project history'})).toContainText('2026-12-30 · 1 gathered')
+  })
+}
+
+const filing = {
+  permit_number:'F100',record_id:'R12',block:'9999',lot:'001',status:'complete',data_as_of:'2026-12-12T08:30:00',
+  existing_use:'dwelling',proposed_use:'office',permit_type_definition:'alterations',description:'PRIVATE DESCRIPTION',
+}
+
+async function openInbox(page,option="conversion",heightPublication) {
+  await openSurveyBrief(page,{heightPublication})
+  await expect(brief(page)).toContainText('Parcel evidence saved')
+  const comparison = page.getByRole('region',{name:'Option comparison'})
+  await comparison.getByLabel('Option to investigate').selectOption(option)
+  await comparison.getByLabel('Reason for this choice').fill('PRIVATE REASON')
+  await comparison.getByText('Save comparison').click()
+  return page.getByRole('region',{name:'Permit records'})
+}
+
+test('permit inbox preserves an explicit lead through reload and offline export then reopens changed evidence',async ({page,context})=>{
+  let row = filing
+  await page.route('**/api/filings?**',route=>route.fulfill({json:[row,row]}))
+  const inbox = await openInbox(page)
+  await inbox.getByText('Find permit records').click()
+  await expect(inbox.getByText(/Permit F100/)).toHaveCount(1)
+  await inbox.getByLabel('Relevance of record R12').selectOption('conflict')
+  await inbox.getByText('Attach record R12').press('Enter')
+  await expect(inbox.getByText('Attached',{exact:true})).toBeVisible()
+  await page.reload()
+  await page.getByText('Prepare a question for the Planning Counter').click()
+  const inquiry = page.getByLabel('Inquiry for review')
+  await expect(inquiry).toHaveValue(/Record R12 proposes a different use/)
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(320)
+  const [file] = await Promise.all([page.waitForEvent('download'),page.getByText('Download review packet').click()])
+  const offline = await context.newPage()
+  await offline.route('**/*',route=>route.abort())
+  await offline.setContent(await require('node:fs/promises').readFile(await file.path(),'utf8'))
+  const body = offline.locator('body')
+  await expect(body).toContainText('Permit F100 · Record R12')
+  await expect(body).toContainText('Source updated 2026-12-12')
+  await expect(body).toContainText('Resolve conflicting records')
+  await expect(body).not.toContainText('PRIVATE')
+  row = {...filing,status:'withdrawn'}
+  await inbox.getByText('Refresh permit records').click()
+  await expect(inbox).toContainText('withdrawn')
+  await expect(inquiry).not.toHaveValue(/Record R12/)
+  await expect(page.getByRole('region',{name:'Project history'})).toContainText('Earlier permit attachments')
+})
+
+test('permit inbox separates no rows, failed service, wrong parcel and conflicting record versions',async ({page})=>{
+  const replies = [[],null,[{...filing,lot:'003'}],[filing,{...filing,status:'suspended'}]]
+  await page.route('**/api/filings?**',route=>{
+    const json = replies.shift()
+    return json ? route.fulfill({json}) : route.fulfill({status:503})
+  })
+  const inbox = await openInbox(page)
+  for (const message of ['No matching rows','Search unavailable','ambiguous','ambiguous']) {
+    const request = page.waitForResponse(/api\/filings/)
+    await inbox.getByRole('button',{name:/permit records/}).click()
+    await request
+    await expect(inbox).toContainText(message)
+    await expect(inbox.getByRole('combobox')).toHaveCount(0)
+  }
+  await inbox.getByText('Prepare a question for DBI Records').click()
+  await expect(inbox.getByLabel('Records question')).toHaveValue(/9999 \/ 001/)
+  await expect(inbox.getByLabel('Records question')).not.toHaveValue(/R12/)
+})
+
+test('permit inbox ignores superseded requests and drops leads after a changed brief',async ({page})=>{
+  let first = true
+  let release
+  const pending = new Promise(resolve=>{release = resolve})
+  await page.route('**/api/filings?**',async route=>{
+    if (first) {
+      first = false
+      await pending
+      return route.fulfill({json:[{...filing,record_id:'OLD'}]})
+    }
+    return route.fulfill({json:[filing]})
+  })
+  const inbox = await openInbox(page)
+  const find = inbox.getByText('Find permit records')
+  await find.click()
+  await expect.poll(()=>first).toBe(false)
+  await find.click()
+  await expect(inbox).toContainText('Record R12')
+  release()
+  await inbox.getByLabel('Relevance of record R12').selectOption('work')
+  await inbox.getByText('Attach record R12').click()
+  await expect(inbox).not.toContainText('OLD')
+  await expect(inbox).toContainText('Attached')
+  await brief(page).getByLabel('Extra usable area (ft²)').fill('180')
+  await brief(page).getByRole('button',{name:'Save brief',exact:true}).click()
+  await expect(inbox).toHaveCount(0)
+  await expect(page.getByRole('region',{name:'Project history'})).toContainText('Record R12')
+})
+
+test('downloaded packet needs recheck after guidance and evidence age, preserving its original download',async ({page})=>{
+  await openInbox(page)
+  await page.clock.setFixedTime(new Date('2026-12-31T12:00:00Z'))
+  const download = page.getByText('Download review packet')
+  await Promise.all([page.waitForEvent('download'),download.click()])
+  const history = page.getByRole('region',{name:'Project history'})
+  await expect(history).toContainText('Downloaded packet')
+  await page.clock.setFixedTime(new Date('2027-08-01T12:00:00Z'))
+  await page.reload()
+  await expect(page.getByRole('region',{name:'Permit preparation'})).toContainText('Recheck the linked City guidance')
+  await expect(history).toContainText('Recheck needed')
+  await expect(history).toContainText('Packet downloaded 2026-12-31')
+  await Promise.all([page.waitForEvent('download'),download.click()])
+  await expect(history).toContainText('Downloaded packet')
+  await expect(history).toContainText('Packet downloaded 2027-08-01')
+})
+
+test('permit inbox withholds out-of-order events until DBI can confirm the dates',async ({page})=>{
+  let row = {...filing,filed_date:'2026-04-02T00:00:00.000',issued_date:'2026-03-01'}
+  await page.route('**/api/filings?**',route=>route.fulfill({json:[row]}))
+  const inbox = await openInbox(page)
+  await inbox.getByText('Find permit records').click()
+  await expect(inbox).toContainText('Filing, issuance or completion dates are out of order')
+  await expect(inbox.getByRole('combobox')).toHaveCount(0)
+  await inbox.getByText('Prepare a question for DBI Records').click()
+  await expect(inbox.getByLabel('Records question')).toHaveValue(/Confirm the event dates with DBI/)
+  const [file] = await Promise.all([page.waitForEvent('download'),page.getByText('Download review packet').click()])
+  const html = await require('node:fs/promises').readFile(await file.path(),'utf8')
+  expect(html).toContain('Confirm the event dates with DBI')
+  expect(html).not.toContain('F100')
+  row = {...row,issued_date:'2026-04-02'}
+  await inbox.getByText('Refresh permit records').click()
+  await inbox.getByLabel('Relevance of record R12').selectOption('work')
+  await inbox.getByText('Attach record R12').click()
+  await expect(inbox).toContainText('Reported completion unknown')
+  await expect(inbox).toContainText('Attached')
+})
+
+for (const [option,topic,summary,threshold] of [
+  ['conversion','headroom','Confirm parking changes and provide a headroom section'],
+  ['addition','rear yard','Ask about construction noise near the rear yard'],
+  ['conversion','Has the height and bulk districts changed','Confirm the current height map','2027-06-17T00:00:00.000Z'],
+]) {
+  test('owner response stays open after gathering documents for '+option+(threshold ? ' after the source age threshold' : ''),async ({page})=>{
+    let publication = '2026-12-19T00:00:00.000Z'
+    await openInbox(page,option,()=>publication)
+    const plan = page.getByRole('region',{name:'Permit preparation'})
+    if (threshold) {
+      for (const instant of ['2027-06-16T23:59:59.999Z',threshold]) {
+        await page.clock.setFixedTime(new Date(instant))
+        await page.reload()
+        await expect(plan).not.toContainText(topic)
+      }
+      await page.clock.setFixedTime(new Date('2027-06-17T15:00:00.000Z'))
+      await page.reload()
+      await expect(plan).toContainText(topic)
+    }
+    const date = threshold ? threshold.slice(0,10) : '2026-12-15'
+    await plan.getByText('Record an agency response').press('Enter')
+    const question = plan.getByLabel('Question or material')
+    await question.selectOption({label:await question.locator('option').filter({hasText:topic}).first().innerText()})
+    await plan.getByRole('combobox',{name:'Agency',exact:true}).selectOption('DBI')
+    await plan.getByLabel('Contact channel').selectOption('Phone')
+    await plan.getByLabel('Date of reply').fill(date)
+    await plan.getByLabel('Private response note').fill('PRIVATE conversation')
+    await plan.getByLabel('Include a separate summary').check()
+    await plan.getByLabel('Summary for the packet').fill(summary)
+    await plan.getByText('Save response').press('Enter')
+    await expect(plan).toContainText(summary)
+    for (const box of await plan.locator('input[name="gathered"]').all()) await box.check()
+    await plan.getByText('Save permit checklist').click()
+    await expect(plan).toContainText('3 of 3 gathered')
+    await page.reload()
+    await expect(plan).toContainText('DBI · Phone · '+date+' · Follow-up needed')
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(320)
+    const [file] = await Promise.all([page.waitForEvent('download'),page.getByText('Download review packet').click()])
+    const html = await require('node:fs/promises').readFile(await file.path(),'utf8')
+    expect(html).toContain(summary)
+    expect(html).toContain('DBI · Phone · '+date+' · Follow-up needed')
+    expect(html).not.toContain('PRIVATE')
+    if (threshold) {
+      const evidence = page.getByRole('region',{name:'Project evidence'})
+      await evidence.getByText(/Review sources and dispositions/).click()
+      const history = page.getByRole('region',{name:'Project history'})
+      for (const sourceDate of ['2026-12-19T01:00:00.000Z',publication]) {
+        publication = sourceDate
+        await evidence.getByRole('button',{name:'Refresh city evidence'}).click()
+        await expect(evidence).toContainText(sourceDate)
+        await expect(plan).not.toContainText(summary)
+        await expect(history).toContainText('Recheck needed for packet')
+      }
+      await page.reload()
+      await expect(plan).not.toContainText(summary)
+      const [updated] = await Promise.all([page.waitForEvent('download'),page.getByText('Download review packet').click()])
+      expect(await require('node:fs/promises').readFile(await updated.path(),'utf8')).not.toContain(summary)
+    }
+    await brief(page).getByLabel('Extra usable area (ft²)').fill('180')
+    await brief(page).getByRole('button',{name:'Save brief',exact:true}).click()
+    await expect(plan).toHaveCount(0)
+    await expect(page.getByRole('region',{name:'Project history'})).toContainText('PRIVATE conversation')
+  })
+}

@@ -154,14 +154,17 @@ export function recordScenarioReview(project,{role,date,next}, now = new Date().
   return {...project,scenarioReview:review,reviews:[...(project.reviews ?? []),review]}
 }
 
-export function recordPacket(project, at) {
-  return {...project,packets:[...(project.packets ?? []),{revision:project.revision,at}]}
+export function recordPacket(project, at, context = null) {
+  return {...project,packets:[...(project.packets ?? []),{revision:project.revision,at,context,checklist:project.paperwork?.version,filings:project.filings?.version}]}
 }
 
-export function revisionStatus(project, revision) {
+export function revisionStatus(project, revision, context = null) {
   const packet = project.packets?.findLast(entry => entry.revision === revision)
+  const sameDocuments = packet?.checklist === project.paperwork?.version && packet?.filings === project.filings?.version
+  const current = revision === project.revision && sameDocuments
+  const label = (packet?.context ?? null) === context ? 'Downloaded' : 'Recheck needed for'
   return {
-    packet:packet ? (revision === project.revision ? 'Downloaded' : 'Superseded') : null,
+    packet:packet ? (current ? label : 'Superseded') : null,
     exportedAt:packet?.at ?? null,
     review:project.reviews?.findLast(entry => entry.revision === revision) ?? null,
   }
