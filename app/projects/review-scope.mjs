@@ -17,7 +17,8 @@ function proposalIdentity(project) {
 
 export function proposalRevision(previous, next) {
   // Keep a scope's revision through unrelated saves, including evidence refresh.
-  if (previous && JSON.stringify(proposalIdentity(previous)) === JSON.stringify(proposalIdentity(next))) {
+  if (previous && previous.parcelScopeRevision === next.parcelScopeRevision &&
+      JSON.stringify(proposalIdentity(previous)) === JSON.stringify(proposalIdentity(next))) {
     return previous.proposalRevision ?? null
   }
   return next.revision

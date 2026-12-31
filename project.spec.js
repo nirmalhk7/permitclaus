@@ -413,7 +413,7 @@ test('reopens a reviewed option and marks the old packet superseded after a site
   await expect(history.getByText(/Revision 3.*Superseded packet/)).toBeVisible()
 })
 
-async function openSurveyBrief(page, overlays = [], zoningReferences = () => []) {
+async function openSurveyBrief(page, overlays = [], zoningReferences = () => [], zoning = () => 'RH-1') {
   await page.clock.setFixedTime(new Date('2026-12-22T12:00:00Z'))
   const synthetic = {
     address:'100 Synthetic Survey Way', eas_baseid:'990000001', parcel_number:'9999001',
@@ -421,7 +421,7 @@ async function openSurveyBrief(page, overlays = [], zoningReferences = () => [])
   }
   await page.route('**/api/search?**',route => route.fulfill({json:[synthetic]}))
   await page.route('**/api/lot?**',route => route.fulfill({json:{
-    blklot:synthetic.parcel_number,block_num:'9999',lot_num:'001',zoning_code:'RH-1',shape:polygon,
+    blklot:synthetic.parcel_number,block_num:'9999',lot_num:'001',zoning_code:zoning(),shape:polygon,
   }}))
   await page.route('**/api/evidence?**', async route => {
     const input = new URL(route.request().url()).searchParams
@@ -431,7 +431,7 @@ async function openSurveyBrief(page, overlays = [], zoningReferences = () => [])
     })
     await route.fulfill({json:{
       parcelId:synthetic.parcel_number,revision:input.get('revision'),
-      sources:{parcel:source(['RH-1']),zoning:{...source(['RH-1']),references:zoningReferences()},height:source(['40-X']),
+      sources:{parcel:source([zoning()]),zoning:{...source([zoning()]),references:zoningReferences()},height:source(['40-X']),
         special:overlays.length ? source(overlays) : {...source([]),status:'no-matches'},rule:{...source([]),status:'unavailable'}},
     }})
   })
@@ -616,6 +616,48 @@ test('reopens a reviewed comparison when a mapped zoning citation changes', asyn
   expect(document).toContain('href="'+revised.url+'"')
   expect(document).not.toContain(original.url)
   expect(document).not.toContain('PRIVATE')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+})
+
+test('requires explicit reconciliation when a saved parcel scope changes before export', async ({page}) => {
+  let district = 'RH-1'
+  await openSurveyBrief(page,[],() => [],() => district)
+  await expect(page.getByRole('button',{name:'Refresh city evidence'})).toBeVisible()
+  const comparison = page.getByRole('region',{name:'Option comparison'})
+  const history = page.getByRole('region',{name:'Project history'})
+  const download = page.getByRole('button',{name:'Download review packet'})
+  await comparison.getByLabel('Option to investigate').selectOption('addition')
+  await comparison.getByLabel('Reason for this choice').fill('PRIVATE CHOICE')
+  await comparison.getByRole('button',{name:'Save comparison'}).click()
+  await history.getByText('Record professional scenario review').click()
+  await history.getByLabel('Reviewer role').selectOption('Architect')
+  await history.getByLabel('Signoff date').fill('2026-12-22')
+  await history.getByLabel('Next action').fill('PRIVATE CONFIRMATION')
+  await history.getByRole('button',{name:'Save professional review'}).click()
+  await Promise.all([page.waitForEvent('download'),download.click()])
+
+  district = 'P'
+  await page.reload()
+  await expect(comparison).toHaveCount(0)
+  const [stale] = await Promise.all([page.waitForEvent('download'),download.click()])
+  const contents = await require('node:fs/promises').readFile(await stale.path(),'utf8')
+  expect(contents).toContain('Reconcile the parcel scope')
+  expect(contents).not.toMatch(/Candidate options|Preferred path|Professional scenario review recorded on|PRIVATE/)
+  await expect(history.getByText('Record professional scenario review')).toHaveCount(0)
+
+  await brief(page).getByLabel('Extra usable area (ft²)').fill('230')
+  await brief(page).getByRole('button',{name:'Save brief'}).click()
+  await page.reload()
+  const reconciliation = page.getByRole('region',{name:'Parcel scope reconciliation'})
+  await expect(reconciliation).toContainText('Saved zoning RH-1')
+  await expect(reconciliation).toContainText('Current zoning P')
+  await reconciliation.getByRole('button',{name:'Use current parcel scope'}).click()
+  await expect(reconciliation).toHaveCount(0)
+  await page.reload()
+  await expect(comparison).toHaveCount(0)
+  await history.getByText(/Revision 5/).click()
+  await expect(history.getByRole('row',{name:/Parcel zoning/})).toContainText(/RH-1.*P/)
+  await expect(history.getByText(/Revision 3.*Superseded packet/)).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
 })
 

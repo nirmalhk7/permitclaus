@@ -2,6 +2,7 @@ import { assessmentDay, conditionFields, confidenceLevels, factSources, usableOb
 import { mappedCitationLabel, mappedZoningCitations } from '../evidence/mapped-citations.mjs'
 import { currentChoice } from './options.mjs'
 import { proposalRevision } from './review-scope.mjs'
+import { savedProjectScope } from './parcel-scope.mjs'
 import { surveyFields } from './yard.mjs'
 
 const ruleFor = project => project.evidence?.rule ?? project.evidence?.sources?.rule?.effectiveVersion ?? null
@@ -38,6 +39,7 @@ function snapshot(project) {
   const saved = project.options?.choice
   const choice = saved?.revision === project.revision ? saved : null
   return structuredClone({
+    parcel:project.parcel,
     goal:project.goal,
     conditions:project.conditions ?? null,
     estimates:project.options?.estimates ?? null,
@@ -69,6 +71,12 @@ function preserveChoiceReason(history, choice) {
   history[index] = {...entry,snapshot:{...entry.snapshot,choiceReason:choice.reason}}
 }
 
+function preserveParcelSnapshot(history, previous) {
+  const entry = history.at(-1)
+  if (!entry || entry.revision !== previous?.revision || entry.snapshot.parcel) return
+  history[history.length-1] = {...entry,snapshot:{...entry.snapshot,parcel:structuredClone(previous.parcel)}}
+}
+
 function changeList(previous, next) {
   const changes = []
   const affected = new Set()
@@ -89,6 +97,11 @@ function changeList(previous, next) {
     track(field.label+' evidence',factEvidence(before),factEvidence(after),scopes)
   }
   const yardScopes = ['Rear addition','Client choice']
+  const parcelScopes = ['Regulatory findings',...yardScopes]
+  track('Parcel zoning',previous.parcel.zoning,next.parcel.zoning,parcelScopes)
+  track('Parcel boundary',Boolean(previous.parcel.geometry),Boolean(next.parcel.geometry),parcelScopes,
+    available => available ? 'Mapped boundary' : 'Boundary unavailable')
+  track('Parcel verification',previous.parcel.verified,next.parcel.verified,parcelScopes)
   track('Conversion net estimate (ft²)',previous.estimates?.conversionNet,next.estimates?.conversionNet,['Garage conversion','Client choice'])
   track('Addition net estimate (ft²)',previous.estimates?.additionNet,next.estimates?.additionNet,yardScopes)
   track('Addition footprint (ft²)',previous.estimates?.additionFootprint,next.estimates?.additionFootprint,yardScopes)
@@ -121,15 +134,19 @@ export function appendRevision(previous, next, at = new Date().toISOString()) {
     history.push({revision:previous.revision,at:null,snapshot:snapshot(previous),changes:[],affected:[]})
   }
   preserveChoiceReason(history,previous?.options?.choice)
+  preserveParcelSnapshot(history,previous)
   const current = snapshot(next)
   const details = previous ? changeList(snapshot(previous),current) : {changes:[],affected:[]}
   history.push({revision:next.revision,at,snapshot:current,...details})
   return {...next,history,proposalRevision:proposalRevision(previous,next),scenarioReview:null}
 }
 
-export function recordScenarioReview(project,{role,date,next}, now = new Date().toISOString()) {
+export function recordScenarioReview(project,{role,date,next}, now = new Date().toISOString(), currentParcel = project.parcel) {
   const day = assessmentDay(now)
   if (!currentChoice(project,day)) throw new Error('Save a current option choice before recording professional review.')
+  if (savedProjectScope(project,currentParcel,project.evidence) !== 'pilot') {
+    throw new Error('Confirm the parcel scope before recording professional review.')
+  }
   if (!role?.trim() || !next?.trim() || !usableObservationDate(date,day)) {
     throw new Error('Enter a professional role, review date and next action.')
   }

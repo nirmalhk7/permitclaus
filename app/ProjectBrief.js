@@ -11,8 +11,9 @@ import PilotLog from './PilotLog'
 import { recordScenarioReview } from './projects/history.mjs'
 import { saveOptions } from './projects/options.mjs'
 import { assessmentDay, saveConditions } from './projects/conditions.mjs'
+import { parcelEvidenceNotice, parcelScopeNotice, sameParcel, savedProjectScope } from './projects/parcel-scope.mjs'
 import {
-  createBrief, emptyGoal, existingUses, intendedUses, priorities, projectScope,
+  createBrief, emptyGoal, existingUses, intendedUses, priorities, projectScope, reconcileParcelScope,
   readBriefs, saveBrief, updateProject, writeBriefs,
 } from './projects/brief.mjs'
 
@@ -27,6 +28,20 @@ function Choice({label, values, value, onChange}) {
   return <label>{label}<select value={value} onChange={event => onChange(event.target.value)}>
     {Object.entries(values).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
   </select></label>
+}
+
+function ParcelScopeGuidance({scope,savedScope,parcel,draft,onReconcile}) {
+  if (savedScope === 'reconcile') return <section aria-label="Parcel scope reconciliation" className="project-section">
+    <p>{parcelScopeNotice}</p>
+    <p>Saved zoning {draft.parcel.zoning || 'unknown'} · {draft.parcel.geometry ? 'Mapped boundary' : 'Boundary unavailable'}.</p>
+    <p>Current zoning {parcel.zoning || 'unknown'} · {parcel.geometry ? 'Mapped boundary' : 'Boundary unavailable'}.</p>
+    {parcel.verified && sameParcel(draft.parcel,parcel) && <button type="button" onClick={onReconcile}>Use current parcel scope</button>}
+  </section>
+  if (savedScope === 'parcel-evidence') return <p>{parcelEvidenceNotice}</p>
+  return <>
+    {scope !== 'geometry' && <p>{guidance[savedScope === 'outside' ? savedScope : scope]}</p>}
+    {!parcel.geometry && <p>{guidance.geometry}</p>}
+  </>
 }
 
 export default function ProjectBrief({parcel}) {
@@ -79,15 +94,17 @@ export default function ProjectBrief({parcel}) {
   }
 
   const scope = projectScope(parcel, goal)
-  const pilot = draft && projectScope(parcel, draft.goal) === 'pilot'
   const asOf = new Date().toISOString()
   const day = assessmentDay(asOf)
   const evidence = draft ? currentEvidence(draft,asOf) : null
+  const savedScope = draft && savedProjectScope(draft,parcel,evidence)
+  const reconciling = savedScope === 'reconcile'
+  const pilot = savedScope === 'pilot'
   return <section id="project-brief" className="info-card project-card" aria-label="Project brief">
     <h2>Project brief</h2>
     <p>{parcel.verified ? 'Verified city parcel · Block / lot ' + parcel.block + ' / ' + parcel.lot : 'Parcel unverified · Location notes only'}</p>
-    {scope !== 'geometry' && <p>{guidance[scope]}</p>}
-    {!parcel.geometry && <p>{guidance.geometry}</p>}
+    <ParcelScopeGuidance scope={scope} savedScope={savedScope} parcel={parcel} draft={draft} onReconcile={() =>
+      saveProjectChange(project => reconcileParcelScope(project,parcel), 'Parcel scope updated in a new revision. Refresh parcel evidence for this scope.')}/>
     {records && <>
       <div className="project-actions">
         {records.projects.length > 0 && <label>Saved briefs<select value={draft?.id || ''} onChange={event => {
@@ -101,7 +118,7 @@ export default function ProjectBrief({parcel}) {
       </div>
       <form onSubmit={event => {
         event.preventDefault()
-        update(current => saveBrief(current, {...(draft || createBrief(parcel)), parcel}, goal), 'Brief saved on this device.')
+        update(current => saveBrief(current, draft || createBrief(parcel), goal), 'Brief saved on this device.')
       }}>
         <div className="project-fields">
           <Choice label="Existing use" values={existingUses} value={goal.existingUse} onChange={value => change('existingUse',value)}/>
@@ -128,7 +145,7 @@ export default function ProjectBrief({parcel}) {
         saveProjectChange(project => saveOptions(project, input), 'Comparison saved on this device.')}/>
     </>}
     {draft && <>
-      {parcel.verified && <ProjectEvidence key={'evidence:'+draft.id} project={draft} report={evidence}
+      {parcel.verified && !reconciling && <ProjectEvidence key={'evidence:'+draft.id} project={draft} report={evidence}
         onSave={report => saveProjectChange(project => saveEvidence(project,report), 'Parcel evidence saved.')}
         onReview={disposition => saveProjectChange(project => saveDisposition(project,disposition), 'Evidence disposition saved.')}/>}
       {pilot && <ProjectYard key={'yard:'+draft.id+':'+(draft.rearYard?.revision ?? '')}
@@ -138,10 +155,10 @@ export default function ProjectBrief({parcel}) {
             const next = saveYardRule(project,yard.rule)
             return {...next,rearYard:{...yard,revision:next.revision,measuredHouse:measuredHouseKey(project.conditions?.facts)}}
           }, 'Reviewed yard case saved.')}/>}
-      <ReviewPacket project={draft} onExport={mutate =>
+      <ReviewPacket project={draft} parcel={parcel} onExport={mutate =>
         saveProjectChange(mutate, 'Packet recorded in project history.')}/>
-      <ProjectHistory key={'history:'+draft.id+':'+draft.revision} project={draft} day={day} onReview={review =>
-        saveProjectChange(project => recordScenarioReview(project,review), 'Professional review saved on this device.')}/>
+      <ProjectHistory key={'history:'+draft.id+':'+draft.revision} project={draft} day={day} reviewAllowed={pilot} onReview={review =>
+        saveProjectChange(project => recordScenarioReview(project,review,undefined,parcel), 'Professional review saved on this device.')}/>
       <PilotLog/>
     </>}
     <p role="status">{message || (draft && !dirty ? 'Saved revision ' + draft.revision : '')}
