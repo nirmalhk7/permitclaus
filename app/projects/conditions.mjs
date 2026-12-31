@@ -45,9 +45,12 @@ export function saveConditions(project, raw, review) {
   return {...project,revision,conditions:{facts, review:review ? {role:review.role.trim().slice(0,80),date:review.date,revision} : null}}
 }
 
+export function siteMeasurement(fact) {
+  return fact?.source === 'site' && fact.confidence === 'measured' ? fact.value : null
+}
+
 export function assessConditions(facts = {}) {
   const current = key => !['historic','filing'].includes(facts[key]?.source) ? facts[key]?.value : undefined
-  const observed = key => facts[key]?.source === 'site' && facts[key]?.confidence === 'measured' ? facts[key].value : undefined
   const width = current('houseWidth')
   const depth = current('houseDepth')
   const houseArea = width && depth ? width * depth / 144 : null
@@ -57,9 +60,9 @@ export function assessConditions(facts = {}) {
   if (manual) questions.push('Ask an architect to review detached garages or multiple buildings separately.')
   if (!houseArea) questions.push('Measure the house footprint at the site.')
   if (houseArea && historic && Math.abs(houseArea - historic) >= 1) questions.push('Reconcile the current measurements with the historic footprint.')
-  if (!observed('attachment')) questions.push('Confirm whether the garage is attached during the site visit.')
-  if (!observed('headroom')) questions.push('Measure clear garage headroom during the site visit.')
-  if (!observed('access')) questions.push('Verify garage access during the site visit.')
+  if (!siteMeasurement(facts.attachment)) questions.push('Confirm whether the garage is attached during the site visit.')
+  if (!siteMeasurement(facts.headroom)) questions.push('Measure clear garage headroom during the site visit.')
+  if (!siteMeasurement(facts.access)) questions.push('Verify garage access during the site visit.')
   if (!current('garageNet')) questions.push('Measure the net area available for conversion.')
   questions.push('Confirm lawful existing use with the city. Observations, historic geometry and permit history are context.')
   return {houseArea,garageNet:current('garageNet') ?? null,manual,questions}
