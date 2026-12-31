@@ -1,5 +1,6 @@
 import { reconcileEvidence } from '../evidence/reconcile.mjs'
 import { safeRuleEvidence, supportedRule } from './reviewed-rule.mjs'
+import { reviewScope } from './review-scope.mjs'
 
 export const evidenceRevision = project => project.id+'-'+(project.revision+1)
 
@@ -10,7 +11,7 @@ function priorReport(project) {
 function revisionEvidence(project,sources,dispositions,asOf) {
   const report = reconcileEvidence({
     parcelId:project.parcel.blockLot, revision:evidenceRevision(project),
-    asOf,sources,prior:priorReport(project),dispositions,
+    asOf,sources,prior:priorReport(project),dispositions,proposalScope:reviewScope(project),
   })
   return {...project,revision:project.revision+1,evidence:report}
 }
@@ -33,26 +34,27 @@ export function saveEvidence(project, incoming, asOf = new Date().toISOString())
   const sources = {...incoming.sources}
   if (prior?.sources.rule?.effectiveVersion && !sources.rule?.effectiveVersion) sources.rule = prior.sources.rule
   const next = revisionEvidence(project,sources,prior?.dispositions ?? [],asOf)
-  if (prior && material(next.evidence) === material(prior)) {
-    return {...project,evidence:reconcileEvidence({...prior,revision:project.id+'-'+project.revision,sources,asOf,prior:prior.previous})}
+  if (prior && material(next.evidence) === material(currentEvidence(project,asOf))) {
+    return {...project,evidence:reconcileEvidence({...prior,revision:project.id+'-'+project.revision,sources,asOf,prior:prior.previous,proposalScope:reviewScope(project)})}
   }
   return next
 }
 
 export function saveDisposition(project, disposition, asOf = new Date().toISOString()) {
-  const evidence = project.evidence
+  const evidence = currentEvidence(project,asOf)
   const question = evidence?.questions.find(item => item.evidenceKey === disposition.evidenceKey)
   if (!question?.reviewable || !disposition.reviewerRole || !disposition.rationale || disposition.expiresAt <= asOf) {
     throw new Error('Choose a reviewable question, a reviewer role, rationale and future expiry.')
   }
-  return revisionEvidence(project,evidence.sources,[...evidence.dispositions,disposition],asOf)
+  const recorded = {...disposition,projectRevision:project.revision}
+  return revisionEvidence(project,project.evidence.sources,[...evidence.dispositions,recorded],asOf)
 }
 
 export function currentEvidence(project, asOf = new Date().toISOString()) {
   const report = project.evidence
   if (!report) return null
   const safe = safeRuleEvidence(report)
-  return reconcileEvidence({...safe,prior:safe.previous,asOf})
+  return reconcileEvidence({...safe,prior:safe.previous,asOf,proposalScope:reviewScope(project)})
 }
 
 export function saveYardRule(project, rule, asOf = new Date().toISOString()) {

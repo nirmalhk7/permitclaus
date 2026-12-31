@@ -1,5 +1,6 @@
 import { conditionFields, confidenceLevels, factSources } from './conditions.mjs'
 import { currentChoice } from './options.mjs'
+import { proposalRevision } from './review-scope.mjs'
 import { surveyFields } from './yard.mjs'
 
 const ruleFor = project => project.evidence?.rule ?? project.evidence?.sources?.rule?.effectiveVersion ?? null
@@ -106,7 +107,7 @@ export function appendRevision(previous, next, at = new Date().toISOString()) {
   const current = snapshot(next)
   const details = previous ? changeList(snapshot(previous),current) : {changes:[],affected:[]}
   history.push({revision:next.revision,at,snapshot:current,...details})
-  return {...next,history,scenarioReview:null}
+  return {...next,history,proposalRevision:proposalRevision(previous,next),scenarioReview:null}
 }
 
 export function recordScenarioReview(project,{role,date,next}, now = new Date().toISOString()) {
