@@ -1089,7 +1089,7 @@ for (const [option,topic,summary] of [
     await plan.getByText('Record an agency response').press('Enter')
     const question = plan.getByLabel('Question or material')
     await question.selectOption({label:await question.locator('option').filter({hasText:topic}).first().innerText()})
-    await plan.getByLabel('Agency',{exact:true}).selectOption('DBI')
+    await plan.getByRole('combobox',{name:'Agency',exact:true}).selectOption('DBI')
     await plan.getByLabel('Contact channel').selectOption('Phone')
     await plan.getByLabel('Date of reply').fill('2026-12-15')
     await plan.getByLabel('Private response note').fill('PRIVATE conversation')
