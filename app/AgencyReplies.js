@@ -36,7 +36,7 @@ export default function AgencyReplies({log,day,onSave}) {
     {log.version > log.current.length && <p>See project history for earlier replies. Reconfirm questions after scope, route or record changes.</p>}
     <details>
       <summary>Record an agency response</summary>
-      <p>Saving replaces this agency’s current reply for the selected question. Previous replies and private notes stay in project history on this device.</p>
+      <p>The most recent response date takes precedence for each agency and question. For replies on the same date, the last saved reply takes precedence. Earlier replies and private notes stay in local history.</p>
       <form onSubmit={submit}>
         <label>Question or material<select required value={key} onChange={e=>setKey(e.target.value)} style={{maxWidth:'100%'}}>
           <option value="">Choose a question</option>

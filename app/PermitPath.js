@@ -56,6 +56,6 @@ export default function PermitPath({project,parcel,evidence,day,onSave,onChange}
     <h3>Prepare for permit review</h3>
     <Checklist key={project.id+':'+project.revision+':'+plan.version} plan={plan} onSave={onSave}/>
     <AgencyReplies key={JSON.stringify([log.version,log.topics])} log={log} day={day}
-      onSave={input=>onChange(p=>saveReply(p,input,assessmentDay(),parcel),'Owner response saved locally.')}/>
+      onSave={input=>onChange(p=>saveReply(p,input,new Date().toISOString(),parcel),'Owner response saved locally.')}/>
   </section>
 }

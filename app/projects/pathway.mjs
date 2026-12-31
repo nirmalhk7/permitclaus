@@ -87,7 +87,8 @@ export function pathway(project,report,day,parcel = project.parcel) {
   const warnings = warningsFor(project,report,day,choice.option)
   if (route === 'other') warnings.unshift('Resolve conflicting or special routing instructions before choosing forms.')
   const inquiry = inquiryFor(project,context,warnings)
-  return {filingVersion:project.filings?.version,context,route,contact,items,summary,checked,warnings,inquiry,version:saved?.version ?? 0}
+  const evidenceQuestions = report?.parcelId === project.parcel.blockLot ? report.questions.filter(q=>q.open) : []
+  return {evidenceQuestions,filingVersion:project.filings?.version,context,route,contact,items,summary,checked,warnings,inquiry,version:saved?.version ?? 0}
 }
 
 export function savePathway(project,input,day = assessmentDay(),parcel = project.parcel) {

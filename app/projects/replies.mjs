@@ -1,4 +1,4 @@
-import { usableObservationDate } from './conditions.mjs'
+import { assessmentDay, usableObservationDate } from './conditions.mjs'
 import { currentEvidence } from './evidence.mjs'
 import { currentFilings, purposes } from './filings.mjs'
 import { pathway } from './pathway.mjs'
@@ -15,7 +15,11 @@ function questions(project,plan) {
     return {key:JSON.stringify([...scope,id,label]),label}
   }
   const topics = plan.items.map(item=>topic(item.id,item.action))
-  for (const warning of plan.warnings) topics.push(topic('question',warning))
+  const provenance = new Map(plan.evidenceQuestions.map(q=>[q.text,q.evidenceKey]))
+  for (const warning of plan.warnings) {
+    const evidenceKey = provenance.get(warning)
+    topics.push(topic(evidenceKey ? ['question',evidenceKey] : 'question',warning))
+  }
   const saved = currentFilings(project)
   for (const link of saved?.links ?? []) {
     const row = saved.rows.find(r=>r.record_id === link.id)
@@ -30,14 +34,17 @@ export function replyLog(project,plan,day) {
   const entries = project.replies ?? []
   const latest = new Map()
   for (const entry of entries) {
-    if (keys.has(entry.key)) latest.set(entry.agency+entry.key,entry)
+    if (!keys.has(entry.key) || !usableObservationDate(entry.date,day)) continue
+    const key = entry.agency+entry.key
+    const previous = latest.get(key)
+    if (!previous || entry.date >= previous.date) latest.set(key,entry)
   }
-  const current = [...latest.values()].filter(entry=>usableObservationDate(entry.date,day))
-  return {topics,current,version:entries.length}
+  return {topics,current:[...latest.values()],version:entries.length}
 }
 
-export function saveReply(project,input,day,parcel = project.parcel) {
-  const plan = pathway(project,currentEvidence(project,day),day,parcel)
+export function saveReply(project,input,asOf,parcel = project.parcel) {
+  const day = assessmentDay(asOf)
+  const plan = pathway(project,currentEvidence(project,asOf),day,parcel)
   const log = replyLog(project,plan,day)
   const topic = log.topics.find(t=>t.key === input.key)
   if (!topic || log.version !== input.version) throw new Error('The question or response changed. Reload before saving.')

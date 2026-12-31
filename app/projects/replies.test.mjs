@@ -1,8 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { saveReply, replyLog } from './replies.mjs'
+import { currentEvidence, evidenceRevision, saveEvidence } from './evidence.mjs'
 import { savePathway, pathway } from './pathway.mjs'
 import { renderPacket, packetContext } from './packet.mjs'
+import { recordPacket, revisionStatus } from './history.mjs'
 import { attachFiling, saveFilings } from './filings.mjs'
 
 const day = '2026-12-31'
@@ -70,4 +72,65 @@ test('Planning and DBI can disagree, sharing can be withdrawn, and a changed rou
   const reset = savePathway(routed,{route:'unknown',items:[],version:1},day)
   assert.equal(log(reset).current.length,0)
   assert.throws(()=>record(reset,topic))
+})
+
+test('agency reply validation uses the same instant as the evidence question',()=>{
+  const dated = {...project,evidence:{parcelId:parcel.blockLot,revision:'brief-5',sources:{
+    height:{status:'matched',scope:'parcel intersection',values:['40-X'],sourceDate:'2026-12-19T12:00:00.000Z'},
+  }}}
+  const threshold = Date.parse('2027-06-17T12:00:00.000Z')
+  const at = delta=>new Date(threshold+delta).toISOString()
+  const responseDay = '2027-06-17'
+  const topicAt = asOf=>replyLog(dated,pathway(dated,currentEvidence(dated,asOf),responseDay),responseDay)
+    .topics.find(t=>t.label.includes('Has the height and bulk districts changed'))
+  assert.equal(topicAt(at(-1)),undefined)
+  assert.equal(topicAt(at(0)),undefined)
+  const topic = topicAt(at(1))
+  assert.ok(topic)
+  const proposed = {...input,key:topic.key,date:responseDay,version:0}
+  assert.throws(()=>saveReply(dated,proposed,at(0)),/question or response changed/)
+  const saved = saveReply(dated,proposed,at(1))
+  assert.equal(saved.replies[0].date,responseDay)
+  assert.throws(()=>saveReply(dated,{...proposed,date:'2027-06-18'},at(1)),/response date/)
+  const revised = {...dated,revision:6,options:{choice:{option:'conversion',revision:6}}}
+  assert.throws(()=>saveReply(revised,proposed,at(1)),/question or response changed/)
+})
+
+test('same-day publication correction reopens the affected question only',()=>{
+  const asOf = '2027-06-18T15:00:00.000Z'
+  const source = {status:'matched',scope:'parcel intersection',values:['40-X'],sourceDate:'2026-12-19T12:00:00.000Z',
+    retrievedAt:'2026-12-22T12:00:00.000Z',url:'https://data.sf.gov/d/acdm-wktn'}
+  const refresh = (p,height)=>saveEvidence(p,{parcelId:parcel.blockLot,revision:evidenceRevision(p),sources:{height}},asOf)
+  const initial = refresh(project,source)
+  initial.options = {choice:{option:'conversion',revision:initial.revision}}
+  const report = p=>currentEvidence(p,asOf)
+  const when = asOf.slice(0,10)
+  const view = p=>replyLog(p,pathway(p,report(p),when),when)
+  const save = (p,key,summary)=>saveReply(p,{...input,key,summary,share:true,version:view(p).version},asOf)
+  const topic = view(initial).topics.find(t=>t.label.includes('Has the height and bulk districts changed'))
+  const shared = save(save(initial,topic.key,'Verify old map sheet'),view(initial).topics[0].key,'Check the proposed scope')
+  const context = p=>packetContext(p,parcel,report(p),asOf)
+  assert.equal(context(refresh(shared,source)),context(shared))
+  const downloaded = recordPacket(shared,asOf,context(shared))
+  const changed = refresh(downloaded,{...source,sourceDate:'2026-12-19T14:00:00.000Z'})
+  assert.equal(changed.revision,shared.revision)
+  assert.ok(view(changed).topics.some(t=>t.label === topic.label))
+  assert.deepEqual(view(changed).current.map(r=>r.summary),['Check the proposed scope'])
+  assert.equal(changed.replies.length,2)
+  assert.equal(revisionStatus(changed,changed.revision,context(changed)).packet,'Recheck needed for')
+  const packet = renderPacket(changed,{createdAt:asOf,evidence:report(changed)})
+  assert.doesNotMatch(packet,/Verify old map sheet/)
+  assert.match(packet,/Check the proposed scope/)
+})
+
+test('backdated replies stay historical and same-date updates use save order',()=>{
+  const topic = log(project).topics[0]
+  const newer = record(project,topic,{status:'conflict'})
+  const older = record(newer,topic,{date:'2026-12-20',status:'recorded',share:true})
+  assert.equal(log(older).current[0].number,1)
+  assert.equal(older.replies.length,2)
+  assert.match(doc(older),/Conflicting advice/)
+  assert.doesNotMatch(doc(older),/Request &lt;section|PRIVATE conversation/)
+  const correction = record(older,topic,{status:'follow'})
+  assert.equal(log(correction).current[0].number,3)
 })

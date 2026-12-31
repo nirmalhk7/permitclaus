@@ -1079,19 +1079,31 @@ test('permit inbox withholds out-of-order events until DBI can confirm the dates
   await expect(inbox).toContainText('Attached')
 })
 
-for (const [option,topic,summary] of [
+for (const [option,topic,summary,threshold] of [
   ['conversion','headroom','Confirm parking changes and provide a headroom section'],
   ['addition','rear yard','Ask about construction noise near the rear yard'],
+  ['conversion','Has the height and bulk districts changed','Confirm the current height map','2027-06-17T00:00:00.000Z'],
 ]) {
-  test('owner response stays open after gathering documents for '+option,async ({page})=>{
+  test('owner response stays open after gathering documents for '+option+(threshold ? ' after the source age threshold' : ''),async ({page})=>{
     await openInbox(page,option)
     const plan = page.getByRole('region',{name:'Permit preparation'})
+    if (threshold) {
+      for (const instant of ['2027-06-16T23:59:59.999Z',threshold]) {
+        await page.clock.setFixedTime(new Date(instant))
+        await page.reload()
+        await expect(plan).not.toContainText(topic)
+      }
+      await page.clock.setFixedTime(new Date('2027-06-17T15:00:00.000Z'))
+      await page.reload()
+      await expect(plan).toContainText(topic)
+    }
+    const date = threshold ? threshold.slice(0,10) : '2026-12-15'
     await plan.getByText('Record an agency response').press('Enter')
     const question = plan.getByLabel('Question or material')
     await question.selectOption({label:await question.locator('option').filter({hasText:topic}).first().innerText()})
     await plan.getByRole('combobox',{name:'Agency',exact:true}).selectOption('DBI')
     await plan.getByLabel('Contact channel').selectOption('Phone')
-    await plan.getByLabel('Date of reply').fill('2026-12-15')
+    await plan.getByLabel('Date of reply').fill(date)
     await plan.getByLabel('Private response note').fill('PRIVATE conversation')
     await plan.getByLabel('Include a separate summary').check()
     await plan.getByLabel('Summary for the packet').fill(summary)
@@ -1101,12 +1113,12 @@ for (const [option,topic,summary] of [
     await plan.getByText('Save permit checklist').click()
     await expect(plan).toContainText('3 of 3 gathered')
     await page.reload()
-    await expect(plan).toContainText('DBI · Phone · 2026-12-15 · Follow-up needed')
+    await expect(plan).toContainText('DBI · Phone · '+date+' · Follow-up needed')
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(320)
     const [file] = await Promise.all([page.waitForEvent('download'),page.getByText('Download review packet').click()])
     const html = await require('node:fs/promises').readFile(await file.path(),'utf8')
     expect(html).toContain(summary)
-    expect(html).toContain('DBI · Phone · 2026-12-15 · Follow-up needed')
+    expect(html).toContain('DBI · Phone · '+date+' · Follow-up needed')
     expect(html).not.toContain('PRIVATE')
     await brief(page).getByLabel('Extra usable area (ft²)').fill('180')
     await brief(page).getByRole('button',{name:'Save brief',exact:true}).click()

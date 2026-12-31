@@ -45,7 +45,8 @@ export function packetContext(project,parcel,evidence,asOf) {
     replyLog(project,plan,day).current.map(row=>row.number),
     scope, review?.recordedAt, plan?.checked, plan?.route, plan?.warnings,
     agencySources.map(source=>[source.checked,currentGuidance(source,asOf)]),
-    evidence?.questions.map(q=>[q.code,q.open]),
+    evidence?.questions.map(q=>[q.evidenceKey,q.open]),
+    Object.entries(evidence?.sources ?? {}).map(([id,source])=>[id,source.sourceDate,source.retrievedAt]),
   ])
 }
 
