@@ -157,7 +157,7 @@ export default function ProjectBrief({parcel}) {
             const next = saveYardRule(project,yard.rule)
             return {...next,rearYard:{...yard,revision:next.revision,measuredHouse:measuredHouseKey(project.conditions?.facts)}}
           }, 'Reviewed yard case saved.')}/>}
-      {pilot && <PermitPath project={draft} parcel={parcel} day={day} evidence={evidence} onSave={input =>
+      {pilot && <PermitPath onChange={saveProjectChange} project={draft} parcel={parcel} day={day} evidence={evidence} onSave={input =>
         saveProjectChange(project => savePathway(project,input,undefined,parcel), 'Permit checklist saved on this device.')}/>}
       <ReviewPacket project={draft} parcel={parcel} onExport={mutate =>
         saveProjectChange(mutate, 'Packet recorded in project history.')}/>

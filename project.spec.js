@@ -947,3 +947,93 @@ for (const [option,route,expected] of [
     await expect(page.getByRole('region',{name:'Project history'})).toContainText('2026-12-30 · 1 gathered')
   })
 }
+
+const filing = {
+  permit_number:'F100',record_id:'R12',block:'9999',lot:'001',status:'complete',data_as_of:'2026-12-12T08:30:00',
+  existing_use:'dwelling',proposed_use:'office',permit_type_definition:'alterations',description:'PRIVATE DESCRIPTION',
+}
+
+async function openInbox(page) {
+  await openSurveyBrief(page)
+  await expect(brief(page)).toContainText('Parcel evidence saved')
+  const comparison = page.getByRole('region',{name:'Option comparison'})
+  await comparison.getByLabel('Option to investigate').selectOption('conversion')
+  await comparison.getByLabel('Reason for this choice').fill('PRIVATE REASON')
+  await comparison.getByText('Save comparison').click()
+  return page.getByRole('region',{name:'Permit records'})
+}
+
+test('permit inbox preserves an explicit lead through reload and offline export then reopens changed evidence',async ({page,context})=>{
+  let row = filing
+  await page.route('**/api/filings?**',route=>route.fulfill({json:[row,row]}))
+  const inbox = await openInbox(page)
+  await inbox.getByText('Find permit records').click()
+  await expect(inbox.getByText(/Permit F100/)).toHaveCount(1)
+  await inbox.getByLabel('Relevance of record R12').selectOption('conflict')
+  await inbox.getByText('Attach record R12').press('Enter')
+  await expect(inbox.getByText('Attached',{exact:true})).toBeVisible()
+  await page.reload()
+  await page.getByText('Prepare a question for the Planning Counter').click()
+  const inquiry = page.getByLabel('Inquiry for review')
+  await expect(inquiry).toHaveValue(/Record R12 proposes a different use/)
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(320)
+  const [file] = await Promise.all([page.waitForEvent('download'),page.getByText('Download review packet').click()])
+  const offline = await context.newPage()
+  await offline.route('**/*',route=>route.abort())
+  await offline.setContent(await require('node:fs/promises').readFile(await file.path(),'utf8'))
+  const body = offline.locator('body')
+  await expect(body).toContainText('Permit F100 · Record R12')
+  await expect(body).toContainText('Source updated 2026-12-12')
+  await expect(body).toContainText('Resolve conflicting records')
+  await expect(body).not.toContainText('PRIVATE')
+  row = {...filing,status:'withdrawn'}
+  await inbox.getByText('Refresh permit records').click()
+  await expect(inbox).toContainText('withdrawn')
+  await expect(inquiry).not.toHaveValue(/Record R12/)
+  await expect(page.getByRole('region',{name:'Project history'})).toContainText('Earlier permit attachments')
+})
+
+test('permit inbox separates no rows, failed service, wrong parcel and conflicting record versions',async ({page})=>{
+  const replies = [[],null,[{...filing,lot:'003'}],[filing,{...filing,status:'suspended'}]]
+  await page.route('**/api/filings?**',route=>{
+    const json = replies.shift()
+    return json ? route.fulfill({json}) : route.fulfill({status:503})
+  })
+  const inbox = await openInbox(page)
+  for (const message of ['No matching rows','Search unavailable','ambiguous','ambiguous']) {
+    const request = page.waitForResponse(/api\/filings/)
+    await inbox.getByRole('button',{name:/permit records/}).click()
+    await request
+    await expect(inbox).toContainText(message)
+    await expect(inbox.getByRole('combobox')).toHaveCount(0)
+  }
+})
+
+test('permit inbox ignores superseded requests and drops leads after a changed brief',async ({page})=>{
+  let first = true
+  let release
+  const pending = new Promise(resolve=>{release = resolve})
+  await page.route('**/api/filings?**',async route=>{
+    if (first) {
+      first = false
+      await pending
+      return route.fulfill({json:[{...filing,record_id:'OLD'}]})
+    }
+    return route.fulfill({json:[filing]})
+  })
+  const inbox = await openInbox(page)
+  const find = inbox.getByText('Find permit records')
+  await find.click()
+  await expect.poll(()=>first).toBe(false)
+  await find.click()
+  await expect(inbox).toContainText('Record R12')
+  release()
+  await inbox.getByLabel('Relevance of record R12').selectOption('work')
+  await inbox.getByText('Attach record R12').click()
+  await expect(inbox).not.toContainText('OLD')
+  await expect(inbox).toContainText('Attached')
+  await brief(page).getByLabel('Extra usable area (ft²)').fill('180')
+  await brief(page).getByRole('button',{name:'Save brief',exact:true}).click()
+  await expect(inbox).toHaveCount(0)
+  await expect(page.getByRole('region',{name:'Project history'})).toContainText('Record R12')
+})

@@ -1,3 +1,4 @@
+import { filingNotes, dataset, currentFilings } from './filings.mjs'
 import { assessConditions, assessmentDay, usableObservationDate } from './conditions.mjs'
 import { currentChoice, optionNames } from './options.mjs'
 import { confirmsParcelScope, savedProjectScope } from './parcel-scope.mjs'
@@ -67,6 +68,8 @@ function inquiryFor(project,context,warnings) {
     'Can Planning and DBI review this together at the counter, does DBI need in-house review, or must we obtain Planning approval first?',
     'Which application, drawings and supporting documents should we prepare?',
     ...warnings,
+    ...filingNotes(project),
+    ...(currentFilings(project) ? [dataset] : []),
   ].join('\n')
 }
 
@@ -84,7 +87,7 @@ export function pathway(project,report,day,parcel = project.parcel) {
   const warnings = warningsFor(project,report,day,choice.option)
   if (route === 'other') warnings.unshift('Resolve conflicting or special routing instructions before choosing forms.')
   const inquiry = inquiryFor(project,context,warnings)
-  return {context,route,contact,items,summary,checked,warnings,inquiry,version:saved?.version ?? 0}
+  return {filingVersion:project.filings?.version,context,route,contact,items,summary,checked,warnings,inquiry,version:saved?.version ?? 0}
 }
 
 export function savePathway(project,input,day = assessmentDay(),parcel = project.parcel) {

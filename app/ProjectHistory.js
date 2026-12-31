@@ -1,3 +1,4 @@
+import { earlierFilings } from './projects/filings.mjs'
 import { routes } from './projects/pathway.mjs'
 import { useState } from 'react'
 import { completedCheck } from './projects/conditions.mjs'
@@ -5,6 +6,7 @@ import { revisionStatus } from './projects/history.mjs'
 import { currentChoice } from './projects/options.mjs'
 
 export default function ProjectHistory({project,onReview,day,reviewAllowed}) {
+  const previousFilings = earlierFilings(project)
   const [role,setRole] = useState('')
   const [date,setDate] = useState('')
   const [next,setNext] = useState('')
@@ -27,6 +29,9 @@ export default function ProjectHistory({project,onReview,day,reviewAllowed}) {
       const status = revisionStatus(project,entry.revision)
       return <details key={entry.revision}>
         <summary>Revision {entry.revision}{entry.at && ' · '+entry.at.slice(0,10)}{status.packet && ' · '+status.packet+' packet'}</summary>
+        {previousFilings.filter(row=>row.revision === entry.revision).map((row,index)=>
+          <details key={index}><summary>Earlier permit attachments</summary>
+            {row.notes.map((note,i)=><p key={i}>{note}</p>)}</details>)}
         {project.checklists?.filter(row=>row.revision === entry.revision).map(row=>
           <p key={row.version}>Owner checklist {row.version} · {routes[row.route]} · {row.contact || 'No response date'} · {row.items.length} gathered</p>)}
         {entry.snapshot?.choiceReason && <p>Reason for this choice · {entry.snapshot.choiceReason}</p>}

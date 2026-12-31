@@ -1,0 +1,121 @@
+import { usableObservationDate } from './conditions.mjs'
+
+export const dataset = 'https://data.sf.gov/d/i98e-djp9'
+export const purposes = {
+  use:'Check existing use against the approved plans.',
+  work:'Compare prior work with the proposed scope.',
+  conflict:'Resolve conflicting records before relying on the plans.',
+}
+const fields = ['block','lot','permit_number','record_id','permit_type_definition','filed_date','status','status_date','existing_use','proposed_use','data_as_of']
+export const projection = fields.join(',')
+const statuses = {
+  unavailable:'Search unavailable. Retry or ask DBI for the parcel file.',
+  empty:'No matching rows returned. Earlier work may be missing from this dataset.',
+  ambiguous:'Parcel, identifier or source date is ambiguous. Confirm original records with DBI.',
+  matched:'Review these filings with DBI.',
+  partial:'Only the first 20 rows are shown. Check DataSF for further records.',
+}
+export const caution = 'A filing cannot establish lawful use, approval or completion. Ask DBI for the stamped plans and final inspection record.'
+
+export function permittedFields(row) {
+  return Object.fromEntries(fields.map(key=>[key,typeof row?.[key] === 'string' ? row[key].trim() : '']))
+}
+
+function validRecord(row,parcel,day) {
+  const same = row.block === parcel.block && row.lot === parcel.lot
+  const identified = row.record_id && row.permit_number
+  return same && identified && usableObservationDate(row.data_as_of.slice(0,10),day)
+}
+
+function reconcile(rows,parcel,day) {
+  if (!Array.isArray(rows)) return {status:'unavailable',rows:[]}
+  const unique = new Map()
+  for (const row of rows.map(permittedFields)) {
+    const previous = unique.get(row.record_id)
+    const conflict = previous && JSON.stringify(previous) !== JSON.stringify(row)
+    if (conflict || !validRecord(row,parcel,day)) return {status:'ambiguous',rows:[]}
+    unique.set(row.record_id,row)
+  }
+  let status = rows.length ? 'matched' : 'empty'
+  if (rows.length > 20) status = 'partial'
+  return {status,rows:[...unique.values()].slice(0,20)}
+}
+
+export function currentFilings(project) {
+  const saved = project.filings
+  if (saved?.revision !== project.revision || saved?.parcel !== project.parcel.blockLot) return null
+  return saved
+}
+
+function ensureVersion(project,version) {
+  if ((project.filings?.version ?? 0) !== version) throw new Error('Permit evidence changed. Reload before continuing.')
+}
+
+function update(project,next) {
+  const prior = project.filings
+  const archived = project.filingHistory ?? []
+  const changed = prior?.links !== next.links
+  const filingHistory = changed && prior?.links.length ? [...archived,{revision:prior.revision,notes:notes(prior)}] : archived
+  return {...project,filingHistory,filings:{...next,version:(prior?.version ?? 0)+1}}
+}
+
+export function saveFilings(project,rows,version,day) {
+  ensureVersion(project,version)
+  const result = reconcile(rows,project.parcel,day)
+  const saved = currentFilings(project)
+  const same = saved?.status === result.status && JSON.stringify(saved.rows) === JSON.stringify(result.rows)
+  const links = same ? saved.links : []
+  return update(project,{...result,day,links,revision:project.revision,parcel:project.parcel.blockLot})
+}
+
+export function attachFiling(project,id,purpose,version) {
+  ensureVersion(project,version)
+  const saved = currentFilings(project)
+  if (!saved?.rows.some(row=>row.record_id === id)) throw new Error('Refresh permit records for this revision.')
+  const links = saved.links.filter(link=>link.id !== id)
+  if (purpose) {
+    if (!Object.hasOwn(purposes,purpose)) throw new Error('Choose how this filing applies.')
+    links.push({id,purpose})
+  }
+  return update(project,{...saved,links})
+}
+
+export function filingLabel(row) {
+  return 'Permit '+row.permit_number+' · Record '+row.record_id+' · '+(row.permit_type_definition || 'Scope unknown')+
+    ' · Filed '+(row.filed_date.slice(0,10) || 'unknown')+' · Reported status '+(row.status || 'unknown')+
+    ' ('+(row.status_date.slice(0,10) || 'date unknown')+') · Existing use '+(row.existing_use || 'unknown')+
+    ' · Proposed use '+(row.proposed_use || 'unknown')+' · Source updated '+row.data_as_of
+}
+
+export function filingSummary(saved) {
+  const output = ['DBI Building Permits · Checked '+saved.day+' · '+statuses[saved.status],caution]
+  const permits = saved.rows.map(row=>row.permit_number)
+  if (new Set(permits).size !== permits.length) output.push('Multiple rows share a permit number. Confirm the applicable record and unit with DBI.')
+  const uses = saved.rows.map(row=>row.existing_use).filter(Boolean)
+  if (new Set(uses).size > 1) output.push('Reported existing uses differ across filings. Confirm the relevant unit, dates and any approved change of use with DBI.')
+  return output
+}
+
+export function earlierFilings(project) {
+  const earlier = project.filingHistory ?? []
+  const last = project.filings
+  if (!last?.links.length || currentFilings(project)) return earlier
+  return [...earlier,{revision:last.revision,notes:notes(last)}]
+}
+
+function notes(saved) {
+  const output = filingSummary(saved)
+  for (const {id,purpose} of saved.links) {
+    const row = saved.rows.find(item=>item.record_id === id)
+    if (row.existing_use && row.proposed_use && row.existing_use !== row.proposed_use) {
+      output.push('Record '+id+' proposes a different use. Was that change authorized and inspected?')
+    }
+    output.push(filingLabel(row)+' · '+purposes[purpose])
+  }
+  return output
+}
+
+export function filingNotes(project) {
+  const saved = currentFilings(project)
+  return saved ? notes(saved) : []
+}

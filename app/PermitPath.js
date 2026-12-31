@@ -1,3 +1,6 @@
+import PermitInbox from './PermitInbox'
+import { attachFiling, saveFilings } from './projects/filings.mjs'
+import { assessmentDay } from './projects/conditions.mjs'
 import { useState } from 'react'
 import { pathway, routes, processGuide } from './projects/pathway.mjs'
 
@@ -36,7 +39,7 @@ function Checklist({plan,onSave}) {
       <strong>Resolve with Planning</strong>
       <ul>{plan.warnings.map((warning,i)=><li key={i}>{warning}</li>)}</ul>
     </div>}
-    <Inquiry plan={plan}/>
+    <Inquiry key={plan.filingVersion} plan={plan}/>
     <a href={processGuide} target="_blank" rel="noreferrer">Compare City review routes</a>
     <label>Route reported by Planning
       <select value={route} onChange={event=>setRoute(event.target.value)}>
@@ -59,10 +62,13 @@ function Checklist({plan,onSave}) {
   </form>
 }
 
-export default function PermitPath({project,parcel,evidence,day,onSave}) {
+export default function PermitPath({project,parcel,evidence,day,onSave,onChange}) {
   const plan = pathway(project,evidence,day,parcel)
   if (!plan) return null
   return <section className="project-section" aria-label="Permit preparation">
+    <PermitInbox key={project.id+':'+project.revision} project={project}
+      onRefresh={(rows,version)=>onChange(p=>saveFilings(p,rows,version,assessmentDay()),'Permit search saved.')}
+      onAttach={(id,purpose,version)=>onChange(p=>attachFiling(p,id,purpose,version),'Permit inquiry updated.')}/>
     <h3>Prepare for permit review</h3>
     <Checklist key={project.id+':'+project.revision+':'+plan.version} plan={plan} onSave={onSave}/>
   </section>

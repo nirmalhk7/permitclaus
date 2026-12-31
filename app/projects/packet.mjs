@@ -1,3 +1,4 @@
+import { dataset } from './filings.mjs'
 import { pathway, routes, processGuide } from './pathway.mjs'
 import { existingUses, intendedUses, priorities } from './brief.mjs'
 import { parcelEvidenceNotice, parcelScopeNotice, pilotExclusionNotice, retainedPilotExclusion, savedProjectScope } from './parcel-scope.mjs'
@@ -93,7 +94,7 @@ function preparation(plan) {
     '</strong> · '+html(item.owner)+' · '+html(item.action)+' '+link(item.url,item.label)+'</li>')
   return '<h2>Prepare for permit review</h2><p>'+html(plan.context)+'</p><p>'+html(route)+'</p>'+
     '<p>'+html(plan.summary)+' · Owner checklist only. City requirements and approval remain unconfirmed.</p>'+
-    '<h3>Questions for the Planning Counter</h3><p>'+html(plan.inquiry).replaceAll('\n','<br>')+'</p>'+
+    '<h3>Questions for the Planning Counter</h3><p>'+html(plan.inquiry).replaceAll('\n','<br>').replace(dataset,link(dataset,'DataSF building permits'))+'</p>'+
     link(processGuide,'Planning approval process')+
     '<ol>'+rows.join('')+'</ol><p>Sources checked '+html(plan.checked)+'</p>'
 }
