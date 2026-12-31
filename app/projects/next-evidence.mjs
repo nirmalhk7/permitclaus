@@ -1,4 +1,5 @@
 import { createYardCase } from './yard.mjs'
+import { assessmentDay } from './conditions.mjs'
 import { assessRearYard } from '../rear-yard/geometry.mjs'
 import { compareVerification } from '../rear-yard/geometry.mjs'
 import { independentlyCheckDepth } from '../rear-yard/arithmetic.mjs'
@@ -16,11 +17,11 @@ function initialQuestion(project, evidence, base) {
 }
 
 // A review prompt, never a permit determination. Recomputed from the active revision.
-export function nextEvidence(project, evidence, range = null) {
+export function nextEvidence(project, evidence, range = null, day = assessmentDay()) {
   const base = { revision:project.revision, role:'Architect and surveyor', source:'Measured site survey and the current SF Planning provision', dependency:'Rear-addition depth and option comparison' }
   const initial = initialQuestion(project,evidence,base)
   if (initial) return initial
-  const yard = createYardCase(project,evidence)
+  const yard = createYardCase(project,evidence,day)
   if (!yard) return {...base, fact:'Obtain a measured survey and identify the rear edge, existing structures, and proposed addition depth.', status:'open'}
   const plan = assessRearYard(yard,yard.original)
   if (plan.status !== 'ready') return {...base, fact:plan.status === 'withheld' ? plan.missing[0] || 'Verify the applicable rear-yard evidence.' : plan.reason, status:'open'}

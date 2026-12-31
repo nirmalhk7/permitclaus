@@ -16,7 +16,7 @@ test('explains which estimate crossed the owner’s area goal and leaves parking
 test('a measured garage below the goal is a limit even before an estimate is entered', () => {
   const facts = {garageNet:{value:180, source:'site', confidence:'measured', date:'2026-12-20'}}
   const input = {...project, options:null, conditions:{facts}}
-  assert.match(decisionChecks(input, null)[0], /measured garage.*180 ft².*200 ft²/)
+  assert.match(decisionChecks(input,null,undefined,'2026-12-22')[0], /measured garage.*180 ft².*200 ft²/)
   for (const source of ['filing','historic','owner']) {
     const conditions = {facts:{garageNet:{...facts.garageNet,source}}}
     assert.deepEqual(decisionChecks({...input,conditions}, null), [])

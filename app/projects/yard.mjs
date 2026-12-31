@@ -1,6 +1,6 @@
 import { supportedRule, safeRuleEvidence } from './reviewed-rule.mjs'
 import { maxMeasuredIn } from '../rear-yard/geometry.mjs'
-import { assessConditions, siteMeasurement } from './conditions.mjs'
+import { assessConditions, assessmentDay, recordedSiteMeasurement } from './conditions.mjs'
 
 export const surveyFields = {
   lotWidth:'Measured parcel width (in)',
@@ -36,7 +36,7 @@ export function readYardInput(values) {
 export const measuredHouseKey = facts => JSON.stringify(['houseWidth','houseDepth','buildings','attachment']
   .map(key => facts?.[key]?.value ?? null))
 
-export function createYardCase(project,evidence) {
+export function createYardCase(project,evidence,day = assessmentDay()) {
   const yard = project.rearYard
   if (!yard) return null
   const report = evidence?.parcelId === project.parcel.blockLot ? safeRuleEvidence(evidence) : null
@@ -47,7 +47,8 @@ export function createYardCase(project,evidence) {
   const facts = project.conditions?.facts
   const staleHouse = yard.measuredHouse !== undefined && yard.measuredHouse !== measuredHouseKey(facts)
   const houseConflict = ['houseWidth','houseDepth'].some(key => {
-    const value = siteMeasurement(facts?.[key])
+    // An unresolved disagreement still blocks the diagram when the observation date needs review.
+    const value = recordedSiteMeasurement(facts?.[key])
     return value !== null && value !== yard[key]
   })
   const front = [[0,0],[yard.lotWidth,0]]
@@ -64,7 +65,7 @@ export function createYardCase(project,evidence) {
       orientation:{frontEdgeIn:front,rearEdgeIn:rear,evidenceRef:yard.measurementRef},
       house:{minX:yard.houseLeft,maxX:yard.houseLeft+yard.houseWidth,minY:yard.houseFront,maxY:yard.houseFront+yard.houseDepth},
       otherStructures:yard.noOther ? [] : null,
-      structuresVerified:yard.noOther && !staleHouse && !assessConditions(facts).manual,
+      structuresVerified:yard.noOther && !staleHouse && !assessConditions(facts,day).manual,
       measurementConflict:houseConflict,
       measurementRef:yard.measurementRef,
     },

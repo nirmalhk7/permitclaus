@@ -52,6 +52,7 @@ test('equivalent default HTTPS port remains valid through yard evaluation', () =
 })
 
 const fact = value => ({value,source:'site',date:'2026-12-20',confidence:'measured'})
+const day = '2026-12-22'
 const measured = {houseWidth:fact(300),houseDepth:fact(530)}
 function surveyedProject(facts) {
   return {...project,goal:{existingUse:'home',intendedUse:'same',area:200,priority:'yard'},
@@ -61,23 +62,32 @@ function surveyedProject(facts) {
 test('withholds a yard result when measured house depth conflicts with the survey', () => {
   const packet = saved => renderPacket(saved,{createdAt:'2026-12-22T12:00:00Z',evidence:report})
   const saved = surveyedProject(measured)
-  const matching = createYardCase(saved,report)
+  const matching = createYardCase(saved,report,day)
   assert.equal(assessRearYard(matching,matching.original).overlapIn,24)
   assert.match(packet(saved),/<svg role="img"/)
 
   const disputed = surveyedProject({...measured,houseDepth:fact(500)})
-  const conflict = createYardCase(disputed,report)
+  const conflict = createYardCase(disputed,report,day)
   assert.equal(assessRearYard(conflict,conflict.original).status,'withheld')
   assert.match(assessRearYard(conflict,conflict.original).missing.join(' '),/Reconcile measured house dimensions/i)
   assert.doesNotMatch(packet(disputed),/<svg role="img"/)
   assert.match(packet(disputed),/Reconcile measured house dimensions/)
 })
 
+test('keeps a recorded house-depth disagreement open when the measurement date is in the future', () => {
+  const disputed = surveyedProject({...measured,houseDepth:{...fact(500),date:'2099-01-01'}})
+  const yard = createYardCase(disputed,report,day)
+  assert.equal(assessRearYard(yard,yard.original).status,'withheld')
+  const packet = renderPacket(disputed,{createdAt:day,evidence:report})
+  assert.match(packet,/Reconcile measured house dimensions/)
+  assert.doesNotMatch(packet,/<svg role="img"/)
+})
+
 test('keeps a resaved conflicting survey withheld until existing conditions match', () => {
   const resaved = {...surveyedProject({...measured,houseDepth:fact(500)}),revision:6}
-  const yard = createYardCase(resaved,{...report,revision:'a-6'})
+  const yard = createYardCase(resaved,{...report,revision:'a-6'},day)
   assert.equal(assessRearYard(yard,yard.original).status,'withheld')
-  const corrected = createYardCase(surveyedProject(measured),report)
+  const corrected = createYardCase(surveyedProject(measured),report,day)
   assert.equal(assessRearYard(corrected,corrected.original).status,'ready')
 })
 
@@ -91,7 +101,7 @@ test('requires another survey review after changes to the saved structure invent
     assert.deepEqual(decisionChecks(edited,report),[])
   }
   const garageEdit = {...saved,conditions:{facts:{...facts,garageNet:fact(180)}}}
-  const retained = createYardCase(garageEdit,report)
+  const retained = createYardCase(garageEdit,report,day)
   assert.equal(assessRearYard(retained,retained.original).overlapIn,24)
 })
 

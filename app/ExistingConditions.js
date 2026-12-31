@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { assessConditions, conditionFields, confidenceLevels, factSources } from './projects/conditions.mjs'
+import { assessConditions, completedCheck, conditionFields, confidenceLevels, factSources } from './projects/conditions.mjs'
 
 const choices = values => Object.entries(values).map(([key,label]) => <option key={key} value={key}>{label}</option>)
 
@@ -26,14 +26,14 @@ function Fact({field, fact = {}, onChange}) {
   </fieldset>
 }
 
-export default function ExistingConditions({project,onSave}) {
+export default function ExistingConditions({project,onSave,day}) {
   const [facts, setFacts] = useState(project.conditions?.facts ?? {})
   const [role, setRole] = useState('')
   const [date, setDate] = useState('')
   const [dirty, setDirty] = useState(false)
   const saved = project.conditions
-  const result = assessConditions(saved?.facts)
-  const checked = saved?.review?.revision === project.revision ? saved.review : null
+  const result = assessConditions(saved?.facts,day)
+  const checked = completedCheck(saved?.review,project.revision,day)
   return <section aria-label="Existing conditions" className="project-section">
     <h3>Existing house and garage</h3>
     <p>Measure the entire house footprint once, including the attached garage. Record garage gross and net usable area separately.</p>

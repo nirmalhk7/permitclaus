@@ -10,7 +10,7 @@ import ProjectHistory from './ProjectHistory'
 import PilotLog from './PilotLog'
 import { recordScenarioReview } from './projects/history.mjs'
 import { saveOptions } from './projects/options.mjs'
-import { saveConditions } from './projects/conditions.mjs'
+import { assessmentDay, saveConditions } from './projects/conditions.mjs'
 import {
   createBrief, emptyGoal, existingUses, intendedUses, priorities, projectScope,
   readBriefs, saveBrief, updateProject, writeBriefs,
@@ -80,7 +80,9 @@ export default function ProjectBrief({parcel}) {
 
   const scope = projectScope(parcel, goal)
   const pilot = draft && projectScope(parcel, draft.goal) === 'pilot'
-  const evidence = draft ? currentEvidence(draft) : null
+  const asOf = new Date().toISOString()
+  const day = assessmentDay(asOf)
+  const evidence = draft ? currentEvidence(draft,asOf) : null
   return <section id="project-brief" className="info-card project-card" aria-label="Project brief">
     <h2>Project brief</h2>
     <p>{parcel.verified ? 'Verified city parcel · Block / lot ' + parcel.block + ' / ' + parcel.lot : 'Parcel unverified · Location notes only'}</p>
@@ -120,9 +122,9 @@ export default function ProjectBrief({parcel}) {
       </form>
     </>}
     {pilot && <>
-      <ExistingConditions key={'conditions:'+draft.id+':'+JSON.stringify(draft.conditions)} project={draft} onSave={(facts, review) =>
+      <ExistingConditions key={'conditions:'+draft.id+':'+JSON.stringify(draft.conditions)} project={draft} day={day} onSave={(facts, review) =>
         saveProjectChange(project => saveConditions(project, facts, review), 'Existing conditions saved on this device.')}/>
-      <ProjectOptions key={'options:'+draft.id+':'+JSON.stringify(draft.options)} project={draft} evidence={evidence} onSave={input =>
+      <ProjectOptions key={'options:'+draft.id+':'+JSON.stringify(draft.options)} project={draft} evidence={evidence} day={day} onSave={input =>
         saveProjectChange(project => saveOptions(project, input), 'Comparison saved on this device.')}/>
     </>}
     {draft && <>
@@ -130,7 +132,7 @@ export default function ProjectBrief({parcel}) {
         onSave={report => saveProjectChange(project => saveEvidence(project,report), 'Parcel evidence saved.')}
         onReview={disposition => saveProjectChange(project => saveDisposition(project,disposition), 'Evidence disposition saved.')}/>}
       {pilot && <ProjectYard key={'yard:'+draft.id+':'+(draft.rearYard?.revision ?? '')}
-        project={draft} evidence={evidence} onSave={input =>
+        project={draft} evidence={evidence} day={day} onSave={input =>
           saveProjectChange(project => {
             const yard = readYardInput(input)
             const next = saveYardRule(project,yard.rule)
@@ -138,7 +140,7 @@ export default function ProjectBrief({parcel}) {
           }, 'Reviewed yard case saved.')}/>}
       <ReviewPacket project={draft} onExport={mutate =>
         saveProjectChange(mutate, 'Packet recorded in project history.')}/>
-      <ProjectHistory key={'history:'+draft.id+':'+draft.revision} project={draft} onReview={review =>
+      <ProjectHistory key={'history:'+draft.id+':'+draft.revision} project={draft} day={day} onReview={review =>
         saveProjectChange(project => recordScenarioReview(project,review), 'Professional review saved on this device.')}/>
       <PilotLog/>
     </>}

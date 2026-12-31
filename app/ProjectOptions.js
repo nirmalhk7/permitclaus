@@ -24,18 +24,18 @@ function OptionCard({option}) {
   </article>
 }
 
-export default function ProjectOptions({project,evidence,onSave}) {
-  const choice = currentChoice(project)
+export default function ProjectOptions({project,evidence,onSave,day}) {
+  const choice = currentChoice(project,day)
   const [estimates,setEstimates] = useState(project.options?.estimates ?? {})
   const [decision,setDecision] = useState(null)
   const current = decision?.revision === project.revision
     ? decision : {selected:choice?.option ?? '',reason:choice?.reason ?? ''}
   const changeDecision = key => event => setDecision({...current,[key]:event.target.value,revision:project.revision})
-  const options = compareOptions(project)
-  const checks = decisionChecks(project, evidence, options)
+  const options = compareOptions(project,day)
+  const checks = decisionChecks(project,evidence,options,day)
   const [range,setRange] = useState({min:'',max:''})
   const rangeValues = range.min !== '' && range.max !== '' ? {min:Number(range.min),max:Number(range.max)} : null
-  const next = nextEvidence(project, evidence, rangeValues)
+  const next = nextEvidence(project,evidence,rangeValues,day)
   const changeEstimate = key => event => setEstimates(current => ({...current,[key]:event.target.value}))
   const recheckAddition = project.rearYard && project.options?.estimates?.additionFootprint != null &&
     needsAdditionRectangleReview(project)

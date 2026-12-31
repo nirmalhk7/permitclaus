@@ -13,10 +13,10 @@ const ruleFields = {
   rationale:'Applicability rationale',
 }
 
-export default function ProjectYard({project,evidence,onSave}) {
+export default function ProjectYard({project,evidence,onSave,day}) {
   if (!evidence || evidence.pilot === 'outside-pilot') return null
   const yard = project.rearYard
-  const reviewCase = createYardCase(project,evidence)
+  const reviewCase = createYardCase(project,evidence,day)
   return <section className="project-section" aria-label="Reviewed rear-yard constraint">
     <h3>Rear-yard constraint</h3>
     <p>A partial depth check for a measured rectangular interior RH-1 lot. Use reviewer-verified survey dimensions in whole inches.</p>
