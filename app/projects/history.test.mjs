@@ -23,6 +23,21 @@ test('tracks each plan reference independently of addition net gain', () => {
   assert.equal(model.history[1].snapshot.yard.planReference,'A1 rev B')
 })
 
+test('keeps older snapshots without a modeled plan reference intact', () => {
+  const current = {...start,options:{estimates:{additionPlanReference:'A1 rev A',additionNet:123}},
+    rearYard:{planReference:'A1 rev A'}}
+  const oldEntry = appendRevision(null,current,date).history[0]
+  delete oldEntry.snapshot.yard.planReference
+  const saved = {...current,history:[oldEntry]}
+  const originalHistory = structuredClone(saved.history)
+  const next = appendRevision(saved,{...saved,revision:2,rearYard:{planReference:'A1 rev B'}},date)
+
+  assert.deepEqual(next.history.slice(0,1),originalHistory)
+  assert.deepEqual(saved.history,originalHistory)
+  assert.deepEqual(next.history[1].changes,[{label:'Modeled addition plan',before:'A1 rev A',after:'A1 rev B'}])
+  assert.equal(next.history[1].snapshot.yard.planReference,'A1 rev B')
+})
+
 test('garage change reopens conversion and supersedes packets without touching addition evidence', () => {
   const initial = appendRevision(null,start,date)
   const packet = recordPacket(recordScenarioReview(initial,{role:'Architect',date:'2026-12-21',next:'Recheck the measured plan'},date),date)
