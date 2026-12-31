@@ -54,3 +54,24 @@ test('only explicit, scoped leads enter the inquiry and packet, and changed evid
   assert.doesNotMatch(doc(fetchRows(null,saved)),/R12/)
   assert.match(filingNotes(saved).join(' '),/lawful use/)
 })
+
+test('the source status never fills missing issuance or completion dates',()=>{
+  const found = fetchRows([{...row,filed_date:'2026-07-01',issued_date:'2026-08-03'}])
+  const html = doc(attachFiling(found,'R12','work',1))
+  assert.match(html,/Filed 2026-07-01 · Reported issuance 2026-08-03 · Reported completion unknown/)
+  assert.match(html,/Reported status complete/)
+  assert.match(html,/https:\/\/dbiweb02.sfgov.org\/Dbi_rep_req\/Default2.aspx/)
+  assert.match(html,/https:\/\/www.sf.gov\/file\/form-3-8-building-permit/)
+  assert.match(html,/Form 3 for other agencies’ review or Form 8 for over-the-counter issuance/)
+})
+
+test('partial result sets disclose coverage, repeated permits and different recorded uses',()=>{
+  const rows = Array.from({length:21},(_,index)=>({...row,record_id:'R'+index,existing_use:index ? 'office' : 'dwelling'}))
+  const project = fetchRows(rows)
+  const notes = filingNotes(project).join(' ')
+  assert.equal(project.filings.rows.length,20)
+  assert.match(notes,/first 20 rows/)
+  assert.match(notes,/Multiple rows share/)
+  assert.match(notes,/existing uses differ/)
+  assert.throws(()=>attachFiling(project,'R20','work',1))
+})

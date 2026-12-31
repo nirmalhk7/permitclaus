@@ -1,29 +1,9 @@
+import Inquiry from './Inquiry'
 import PermitInbox from './PermitInbox'
 import { attachFiling, saveFilings } from './projects/filings.mjs'
 import { assessmentDay } from './projects/conditions.mjs'
 import { useState } from 'react'
 import { pathway, routes, processGuide } from './projects/pathway.mjs'
-
-function Inquiry({plan}) {
-  const [notice,setNotice] = useState('')
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(plan.inquiry)
-      setNotice('Copied. Review before sharing.')
-    } catch {
-      setNotice('Select the text above and copy it manually.')
-    }
-  }
-  return <details>
-    <summary>Prepare a question for the Planning Counter</summary>
-    <label>Inquiry for review<textarea readOnly rows={8} value={plan.inquiry} onFocus={event=>event.target.select()}/></label>
-    <div className="project-actions">
-      <button type="button" onClick={copy}>Copy inquiry</button>
-      <a href="https://sfplanning.org/planning-counter" target="_blank" rel="noreferrer">Planning Counter</a>
-    </div>
-    <p role="status">{notice}</p>
-  </details>
-}
 
 function Checklist({plan,onSave}) {
   const [route,setRoute] = useState(plan.route)
@@ -39,7 +19,8 @@ function Checklist({plan,onSave}) {
       <strong>Resolve with Planning</strong>
       <ul>{plan.warnings.map((warning,i)=><li key={i}>{warning}</li>)}</ul>
     </div>}
-    <Inquiry key={plan.filingVersion} plan={plan}/>
+    <Inquiry key={plan.filingVersion} text={plan.inquiry} label="Inquiry for review" office="the Planning Counter"
+      href="https://sfplanning.org/planning-counter"/>
     <a href={processGuide} target="_blank" rel="noreferrer">Compare City review routes</a>
     <label>Route reported by Planning
       <select value={route} onChange={event=>setRoute(event.target.value)}>

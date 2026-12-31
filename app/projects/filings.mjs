@@ -1,12 +1,13 @@
 import { usableObservationDate } from './conditions.mjs'
 
+export const recordsOffice = 'https://dbiweb02.sfgov.org/Dbi_rep_req/Default2.aspx'
 export const dataset = 'https://data.sf.gov/d/i98e-djp9'
 export const purposes = {
   use:'Check existing use against the approved plans.',
   work:'Compare prior work with the proposed scope.',
   conflict:'Resolve conflicting records before relying on the plans.',
 }
-const fields = ['block','lot','permit_number','record_id','permit_type_definition','filed_date','status','status_date','existing_use','proposed_use','data_as_of']
+const fields = ['block','lot','permit_number','record_id','permit_type_definition','filed_date','issued_date','completed_date','status','status_date','existing_use','proposed_use','data_as_of']
 export const projection = fields.join(',')
 const statuses = {
   unavailable:'Search unavailable. Retry or ask DBI for the parcel file.',
@@ -82,7 +83,9 @@ export function attachFiling(project,id,purpose,version) {
 
 export function filingLabel(row) {
   return 'Permit '+row.permit_number+' · Record '+row.record_id+' · '+(row.permit_type_definition || 'Scope unknown')+
-    ' · Filed '+(row.filed_date.slice(0,10) || 'unknown')+' · Reported status '+(row.status || 'unknown')+
+    ' · Filed '+(row.filed_date.slice(0,10) || 'unknown')+
+    ' · Reported issuance '+(row.issued_date.slice(0,10) || 'unknown')+' · Reported completion '+(row.completed_date.slice(0,10) || 'unknown')+
+    ' · Reported status '+(row.status || 'unknown')+
     ' ('+(row.status_date.slice(0,10) || 'date unknown')+') · Existing use '+(row.existing_use || 'unknown')+
     ' · Proposed use '+(row.proposed_use || 'unknown')+' · Source updated '+row.data_as_of
 }

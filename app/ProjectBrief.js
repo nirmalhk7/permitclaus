@@ -1,3 +1,4 @@
+import { packetContext } from './projects/packet.mjs'
 import PermitPath from './PermitPath'
 import { savePathway } from './projects/pathway.mjs'
 import { useEffect, useState } from 'react'
@@ -161,7 +162,7 @@ export default function ProjectBrief({parcel}) {
         saveProjectChange(project => savePathway(project,input,undefined,parcel), 'Permit checklist saved on this device.')}/>}
       <ReviewPacket project={draft} parcel={parcel} onExport={mutate =>
         saveProjectChange(mutate, 'Packet recorded in project history.')}/>
-      <ProjectHistory key={'history:'+draft.id+':'+draft.revision} project={draft} day={day} reviewAllowed={pilot} onReview={review =>
+      <ProjectHistory context={packetContext(draft,parcel,evidence,asOf)} key={'history:'+draft.id+':'+draft.revision} project={draft} day={day} reviewAllowed={pilot} onReview={review =>
         saveProjectChange(project => recordScenarioReview(project,review,undefined,parcel), 'Professional review saved on this device.')}/>
       <PilotLog/>
     </>}

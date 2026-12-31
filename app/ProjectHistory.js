@@ -5,7 +5,7 @@ import { completedCheck } from './projects/conditions.mjs'
 import { revisionStatus } from './projects/history.mjs'
 import { currentChoice } from './projects/options.mjs'
 
-export default function ProjectHistory({project,onReview,day,reviewAllowed}) {
+export default function ProjectHistory({project,onReview,day,reviewAllowed,context}) {
   const previousFilings = earlierFilings(project)
   const [role,setRole] = useState('')
   const [date,setDate] = useState('')
@@ -26,7 +26,7 @@ export default function ProjectHistory({project,onReview,day,reviewAllowed}) {
       </form>
     </details>}
     {(project.history ?? []).slice().reverse().map(entry => {
-      const status = revisionStatus(project,entry.revision)
+      const status = revisionStatus(project,entry.revision,context)
       return <details key={entry.revision}>
         <summary>Revision {entry.revision}{entry.at && ' · '+entry.at.slice(0,10)}{status.packet && ' · '+status.packet+' packet'}</summary>
         {previousFilings.filter(row=>row.revision === entry.revision).map((row,index)=>

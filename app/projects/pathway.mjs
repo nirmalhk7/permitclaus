@@ -16,7 +16,7 @@ const checked = '2026-12-31'
 const planning = ['SF Planning homeowner guide','https://sfplanning.org/homeowners']
 const intake = ['Development Review Intake Checklist · v.072126, p. 1','https://sfplanning.org/sites/default/files/forms/Intake_Checklist.pdf']
 const prj = ['Small Residential Project Application · v.101926, p. 1','https://sfplanning.org/sites/default/files/forms/PRJ_Residential_Application.pdf']
-const dbi = ['DBI review processes and forms','https://www.sf.gov/learn-about-our-building-permit-review-processes']
+const dbi = ['DBI building permit application · Form 3/8','https://www.sf.gov/file/form-3-8-building-permit']
 
 function documents(option,route) {
   const drawings = option === 'addition'
@@ -36,7 +36,7 @@ function documents(option,route) {
   if (route === 'other') rows.push(['clarify','Owner','Obtain written clarification of the applicable application and supporting materials. Do not assume PRJ applies.',intake])
   if (route === 'split') rows.push(['electronic','Architect','Confirm electronic DBI submission and how to obtain the Planning Approval Letter during review.',['Planning approval process',processGuide]])
   const step = route === 'concurrent' ? 'Confirm a combined plan set and counter eligibility with both agencies. ' : ''
-  rows.push(['dbi-'+route,'Permit coordinator',step+'Ask DBI which plans to include and whether Form 3 for alterations or additions or Form 8 for eligible small work applies. Record the response.',dbi])
+  rows.push(['dbi-'+route,'Permit coordinator',step+'Ask DBI whether the shared application needs Form 3 for other agencies’ review or Form 8 for over-the-counter issuance. Confirm the plan set and record the answer.',dbi])
   return rows.map(([id,owner,action,[label,url]])=>({id,owner,action,label,url}))
 }
 

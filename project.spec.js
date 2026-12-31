@@ -1007,6 +1007,9 @@ test('permit inbox separates no rows, failed service, wrong parcel and conflicti
     await expect(inbox).toContainText(message)
     await expect(inbox.getByRole('combobox')).toHaveCount(0)
   }
+  await inbox.getByText('Prepare a question for DBI Records').click()
+  await expect(inbox.getByLabel('Records question')).toHaveValue(/9999 \/ 001/)
+  await expect(inbox.getByLabel('Records question')).not.toHaveValue(/R12/)
 })
 
 test('permit inbox ignores superseded requests and drops leads after a changed brief',async ({page})=>{
@@ -1036,4 +1039,21 @@ test('permit inbox ignores superseded requests and drops leads after a changed b
   await brief(page).getByRole('button',{name:'Save brief',exact:true}).click()
   await expect(inbox).toHaveCount(0)
   await expect(page.getByRole('region',{name:'Project history'})).toContainText('Record R12')
+})
+
+test('downloaded packet needs recheck after guidance and evidence age, preserving its original download',async ({page})=>{
+  await openInbox(page)
+  await page.clock.setFixedTime(new Date('2026-12-31T12:00:00Z'))
+  const download = page.getByText('Download review packet')
+  await Promise.all([page.waitForEvent('download'),download.click()])
+  const history = page.getByRole('region',{name:'Project history'})
+  await expect(history).toContainText('Downloaded packet')
+  await page.clock.setFixedTime(new Date('2027-08-01T12:00:00Z'))
+  await page.reload()
+  await expect(page.getByRole('region',{name:'Permit preparation'})).toContainText('Recheck the linked City guidance')
+  await expect(history).toContainText('Recheck needed')
+  await expect(history).toContainText('Packet downloaded 2026-12-31')
+  await Promise.all([page.waitForEvent('download'),download.click()])
+  await expect(history).toContainText('Downloaded packet')
+  await expect(history).toContainText('Packet downloaded 2027-08-01')
 })

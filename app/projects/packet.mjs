@@ -1,4 +1,4 @@
-import { dataset } from './filings.mjs'
+import { dataset, recordsOffice } from './filings.mjs'
 import { pathway, routes, processGuide } from './pathway.mjs'
 import { existingUses, intendedUses, priorities } from './brief.mjs'
 import { parcelEvidenceNotice, parcelScopeNotice, pilotExclusionNotice, retainedPilotExclusion, savedProjectScope } from './parcel-scope.mjs'
@@ -29,6 +29,24 @@ function link(url, title) {
   return html(title)
 }
 
+function currentGuidance(source,date) {
+  const age = Date.parse(date) - Date.parse(source?.checked)
+  return Number.isFinite(age) && age >= 0 && age <= 180*86400000
+}
+
+// Compare time-sensitive inputs, without retaining another copy of private project data.
+export function packetContext(project,parcel,evidence,asOf) {
+  const day = assessmentDay(asOf)
+  const scope = savedProjectScope(project,parcel,evidence)
+  const review = completedCheck(project.scenarioReview,project.revision,day)
+  const plan = pathway(project,evidence,day,parcel)
+  return JSON.stringify([
+    scope, review?.recordedAt, plan?.checked, plan?.route, plan?.warnings,
+    agencySources.map(source=>[source.checked,currentGuidance(source,asOf)]),
+    evidence?.questions.map(q=>[q.code,q.open]),
+  ])
+}
+
 function tasksFor(choice, sources, date) {
   const rows = []
   const ask = (agency, trigger, owner, document, evidence) => rows.push({agency,trigger,owner,document,evidence})
@@ -45,8 +63,7 @@ function tasksFor(choice, sources, date) {
   ]
   for (const [id,agency,trigger,owner,document] of route) {
     const source = sources.find(item => item.id === id)
-    const age = Date.parse(date) - Date.parse(source?.checked)
-    const current = Number.isFinite(age) && age >= 0 && age <= 180*86_400_000
+    const current = currentGuidance(source,date)
     ask(agency,trigger,owner,document,current ? source.title : 'Verify current agency guidance; source missing or needs recheck.')
   }
   return rows
@@ -94,7 +111,7 @@ function preparation(plan) {
     '</strong> · '+html(item.owner)+' · '+html(item.action)+' '+link(item.url,item.label)+'</li>')
   return '<h2>Prepare for permit review</h2><p>'+html(plan.context)+'</p><p>'+html(route)+'</p>'+
     '<p>'+html(plan.summary)+' · Owner checklist only. City requirements and approval remain unconfirmed.</p>'+
-    '<h3>Questions for the Planning Counter</h3><p>'+html(plan.inquiry).replaceAll('\n','<br>').replace(dataset,link(dataset,'DataSF building permits'))+'</p>'+
+    '<h3>Questions for the Planning Counter</h3><p>'+html(plan.inquiry).replaceAll('\n','<br>').replace(dataset,link(dataset,'DataSF building permits')+' · '+link(recordsOffice,'DBI Records'))+'</p>'+
     link(processGuide,'Planning approval process')+
     '<ol>'+rows.join('')+'</ol><p>Sources checked '+html(plan.checked)+'</p>'
 }

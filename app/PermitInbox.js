@@ -1,5 +1,6 @@
+import Inquiry from './Inquiry'
 import { useState } from 'react'
-import { currentFilings, dataset, filingLabel, filingSummary, purposes } from './projects/filings.mjs'
+import { currentFilings, dataset, filingLabel, filingSummary, purposes, recordsOffice, filingNotes } from './projects/filings.mjs'
 import { usePendingEvidence } from './usePendingEvidence'
 
 function Filing({row,saved,onAttach}) {
@@ -55,6 +56,10 @@ export default function PermitInbox({project,onRefresh,onAttach}) {
     <p role="status">{status}</p>
     {saved && <>
       {filingSummary(saved).map(note=><p key={note}>{note}</p>)}
+      <Inquiry key={'records'+saved.version} office="DBI Records" label="Records question" href={recordsOffice}
+        text={['Block / lot '+block+' / '+lot+' · Revision '+project.revision,
+          'Which permit records, stamped plans and final inspections document the existing use and prior work for this parcel?',
+          ...filingNotes(project),dataset].join('\n')}/>
       <ul key={saved.version}>{saved.rows.map(row=>
         <Filing key={row.record_id} row={row} saved={saved} onAttach={onAttach}/>)}</ul>
     </>}
