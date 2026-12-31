@@ -310,7 +310,7 @@ test('reopens a reviewed option and marks the old packet superseded after a site
   await expect(history.getByText(/Revision 3.*Superseded packet/)).toBeVisible()
 })
 
-test('checks a reviewed surveyed addition from the parcel and includes its diagram in the packet', async ({page}) => {
+async function openSurveyBrief(page, overlays = []) {
   await page.clock.setFixedTime(new Date('2026-12-22T12:00:00Z'))
   const synthetic = {
     address:'100 Synthetic Survey Way', eas_baseid:'990000001', parcel_number:'9999001',
@@ -329,7 +329,7 @@ test('checks a reviewed surveyed addition from the parcel and includes its diagr
     await route.fulfill({json:{
       parcelId:synthetic.parcel_number,revision:input.get('revision'),
       sources:{parcel:source(['RH-1']),zoning:source(['RH-1']),height:source(['40-X']),
-        special:{...source([]),status:'no-matches'},rule:{...source([]),status:'unavailable'}},
+        special:overlays.length ? source(overlays) : {...source([]),status:'no-matches'},rule:{...source([]),status:'unavailable'}},
     }})
   })
   await page.goto(home+'/?address=100+Synthetic+Survey+Way&id='+synthetic.eas_baseid)
@@ -337,10 +337,10 @@ test('checks a reviewed surveyed addition from the parcel and includes its diagr
   await fillBrief(page,'200')
   await brief(page).getByRole('button',{name:'Save brief'}).click()
   await page.getByRole('button',{name:'Load city evidence'}).click()
-  await expect(page.getByRole('region',{name:'Next evidence decision'})).toContainText('revision')
-  const evidence = page.getByRole('region',{name:'Project evidence'})
-  await evidence.getByText(/1 open evidence question/).click()
-  await expect(evidence).toContainText('What is the verified effective version')
+  return synthetic
+}
+
+async function saveFixtureYard(page) {
   const yard = page.getByRole('region',{name:'Reviewed rear-yard constraint'})
   await yard.getByText('Enter reviewed survey and rule').click()
   await yard.getByLabel(/Survey confirms/).check()
@@ -359,6 +359,16 @@ test('checks a reviewed surveyed addition from the parcel and includes its diagr
   }
   for (const [label,value] of Object.entries(fields)) await yard.getByLabel(label,{exact:true}).fill(value)
   await yard.getByRole('button',{name:'Save reviewed yard case'}).click()
+  return yard
+}
+
+test('checks a reviewed surveyed addition from the parcel and includes its diagram in the packet', async ({page}) => {
+  const synthetic = await openSurveyBrief(page)
+  await expect(page.getByRole('region',{name:'Next evidence decision'})).toContainText('revision')
+  const evidence = page.getByRole('region',{name:'Project evidence'})
+  await evidence.getByText(/1 open evidence question/).click()
+  await expect(evidence).toContainText('What is the verified effective version')
+  const yard = await saveFixtureYard(page)
   await expect(yard.getByRole('img',{name:'Reviewed rear-yard plan'})).toBeVisible()
   const nextDecision = page.getByRole('region',{name:'Next evidence decision'})
   await expect(nextDecision).toContainText('120 in available')
@@ -424,6 +434,43 @@ test('checks a reviewed surveyed addition from the parcel and includes its diagr
   const legacyPacket = await require('node:fs/promises').readFile(await legacyDownload.path(),'utf8')
   expect(legacyPacket).not.toContain(legacyUrl)
   expect(legacyPacket).toContain('Unverified legacy rule')
+})
+
+test('reopens the overlay review after the surveyed proposal moves on a new plan revision', async ({page}) => {
+  await openSurveyBrief(page,['Synthetic overlay district'])
+  const yard = await saveFixtureYard(page)
+  const evidence = page.getByRole('region',{name:'Project evidence'})
+  const overlay = evidence.getByRole('region',{name:'Mapped special-use districts'})
+  const findings = evidence.getByText(/Review sources and dispositions/)
+  await findings.click()
+  await overlay.getByText('Record professional disposition').click()
+  await overlay.getByLabel('Disposition').selectOption('reviewed')
+  await overlay.getByLabel('Reviewer role').fill('Architect')
+  await overlay.getByLabel('Rationale and supporting provision').fill('Synthetic west plan only')
+  await overlay.getByLabel('Expires').fill('2027-01-10')
+  await overlay.getByRole('button',{name:'Record review'}).click()
+  await expect(overlay).toContainText('Professionally reviewed')
+  await expect(yard.getByRole('img',{name:'Reviewed rear-yard plan'})).toBeVisible()
+
+  await yard.getByText('Edit reviewed survey and rule').click()
+  await yard.getByLabel('Addition offset from left parcel edge (in)').fill('60')
+  await yard.getByLabel('Modeled addition plan sheet and revision').fill('A1 rev B')
+  await yard.getByRole('button',{name:'Save reviewed yard case'}).click()
+  await expect(brief(page)).toContainText('Reviewed yard case saved')
+  await page.reload()
+  await findings.click()
+  await expect(overlay).toContainText(/Open question.*Which special-use districts apply/)
+  await expect(overlay).not.toContainText('Professionally reviewed')
+  await expect(yard.getByRole('img',{name:'Reviewed rear-yard plan'})).toHaveCount(0)
+  await evidence.getByText('Earlier professional dispositions').click()
+  await expect(evidence.getByText(/Revision 3.*Synthetic west plan only/)).toBeVisible()
+  const [packet] = await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Download review packet'}).click()])
+  const document = await require('node:fs/promises').readFile(await packet.path(),'utf8')
+  expect(document).toContain('Which special-use districts apply to the proposed work')
+  expect(document).toContain('Modeled plan: A1 rev B')
+  expect(document).not.toContain('Synthetic west plan only')
+  expect(document).not.toContain('<svg role="img"')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
 })
 
 test('retains unsaved brief edits while parcel evidence loads', async ({page}) => {

@@ -30,7 +30,7 @@ function eligibleDisposition(entry, question, now) {
 }
 
 /** @param {import('./reconcile.mjs').ReconcileInput} input */
-export function reconcileEvidence({parcelId, revision, asOf, sources, prior = null, dispositions = []}) {
+export function reconcileEvidence({parcelId, revision, asOf, sources, prior = null, dispositions = [], proposalScope}) {
   const now = time(asOf)
   if (!parcelId || !revision || !Number.isFinite(now)) throw new TypeError('Parcel, revision and review date required')
   if (prior && (prior.parcelId !== parcelId || prior.revision === revision))
@@ -82,7 +82,7 @@ export function reconcileEvidence({parcelId, revision, asOf, sources, prior = nu
   if (heights.length > 1 || heights.some(height => height.includes('/')))
     ask('height', 'compound-height', 'Which height and bulk district applies at the proposed footprint? Check the compound or multiple mapped labels.')
   if (overlays.length)
-    ask('special', 'overlay-relevance', 'Which special-use districts apply to the proposed work, and what do their effective provisions require? Mapped intersections can touch an edge.', true)
+    ask('special', 'overlay-relevance', 'Which special-use districts apply to the proposed work, and what do their effective provisions require? Mapped intersections can touch an edge.', true, proposalScope)
 
   const rule = sources.rule
   const currentVersion = verifiedVersion(rule, now)
@@ -101,7 +101,7 @@ export function reconcileEvidence({parcelId, revision, asOf, sources, prior = nu
     ? {before:priorVersion, after:currentVersion, previousRevision:earlier.revision}
     : currentVersion && earlier?.ruleChange || null
   if (ruleChange)
-    ask('rule', 'rule-version-changed', 'Does the decision still hold under '+ruleChange.after.version+'? It previously relied on '+ruleChange.before.version+'.', true, ruleChange)
+    ask('rule', 'rule-version-changed', 'Does the decision still hold under '+ruleChange.after.version+'? It previously relied on '+ruleChange.before.version+'.', true, {...ruleChange,proposalScope})
 
   const observedZones = [...zones, parcelZone].filter(Boolean)
   const outsidePilot = observedZones.length > 0 && observedZones.every(zone => zone !== 'RH-1')

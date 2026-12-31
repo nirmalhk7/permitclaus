@@ -1,6 +1,20 @@
 import { useProjectEvidence } from './useProjectEvidence'
 import ReviewFindings from './evidence/ReviewFindings'
 
+function EarlierReviews({report}) {
+  const earlier = report.dispositions.filter(entry => !report.questions.some(question => question.disposition === entry))
+  if (!earlier.length) return null
+  return <details>
+    <summary>Earlier professional dispositions</summary>
+    <p>These reviews do not close a question for the current proposal.</p>
+    <ul>{earlier.map((entry,index) => <li key={index}>
+      {entry.outcome === 'reviewed' ? 'Reviewed for the recorded scope' : 'Referred to Planning'}
+      {' · Revision '}{entry.projectRevision ?? 'unrecorded'} · {entry.reviewerRole} · {entry.rationale}
+      {' · Recorded '+entry.reviewedAt+' · Expires '+entry.expiresAt}
+    </li>)}</ul>
+  </details>
+}
+
 export default function ProjectEvidence({project,report,onSave,onReview}) {
   const {status,load} = useProjectEvidence(project,onSave)
 
@@ -13,6 +27,7 @@ export default function ProjectEvidence({project,report,onSave,onReview}) {
     {report && <details>
       <summary>{open} open evidence {open === 1 ? 'question' : 'questions'} · Review sources and dispositions</summary>
       <ReviewFindings address={project.parcel.address} report={report} onReview={onReview}/>
+      <EarlierReviews report={report}/>
     </details>}
   </section>
 }

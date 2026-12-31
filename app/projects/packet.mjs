@@ -71,6 +71,13 @@ function yardDiagram(project, report) {
     '<p>'+link(yard.rule.sourceUrl,yard.rule.sourceLabel)+' · '+html(yard.rule.version)+' · Effective '+html(yard.rule.effectiveDate)+'</p></section>'
 }
 
+function dispositionSources(report) {
+  return (report?.questions ?? []).filter(question => !question.open && question.disposition)
+    .map(({disposition}) => '<li>Professional review for the recorded scope · '+html(disposition.reviewerRole)+
+      ' · '+html(disposition.rationale)+' · Reviewed revision '+html(disposition.projectRevision ?? 'unrecorded')+
+      ' · Expires '+html(disposition.expiresAt)+'</li>')
+}
+
 export function renderPacket(project, {createdAt = new Date().toISOString(), sources = agencySources, evidence = null} = {}) {
   const {goal,parcel,revision} = project
   const caseScope = projectScope(parcel, goal)
@@ -95,7 +102,8 @@ export function renderPacket(project, {createdAt = new Date().toISOString(), sou
   const steps = tasksFor(choice,sources,createdAt).map(task => '<li><strong>'+html(task.agency)+'</strong> · Open'+
     '<dl><dt>Trigger</dt><dd>'+html(task.trigger)+'</dd><dt>Responsible role</dt><dd>'+html(task.owner)+
     '</dd><dt>Document or action</dt><dd>'+html(task.document)+'</dd><dt>Evidence</dt><dd>'+html(task.evidence)+'</dd></dl></li>').join('')
-  const sourceList = sources.map(source => '<li>'+link(source.url,source.title)+' · Checked '+html(source.checked)+'</li>')
+  const sourceList = [...sources.map(source => '<li>'+link(source.url,source.title)+' · Checked '+html(source.checked)+'</li>'),
+    ...dispositionSources(report)]
   for (const source of Object.values(report?.sources ?? {})) {
     sourceList.push('<li>'+link(source.url,source.datasetOrSection)+' · '+html(source.status)+
       (source.values?.length ? ' · '+html(source.values.join(', ')) : '')+

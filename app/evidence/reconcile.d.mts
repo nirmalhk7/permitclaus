@@ -20,6 +20,7 @@ export type Disposition = {
   rationale: string
   reviewedAt: string
   expiresAt: string
+  projectRevision?: number
 }
 export type ReviewQuestion = {
   source: SourceId
@@ -37,6 +38,7 @@ export type ReconcileInput = {
   sources: Partial<Record<SourceId, SourceEvidence>>
   prior?: EvidenceReport | null
   dispositions?: Disposition[]
+  proposalScope?: string | null
 }
 export type EvidenceReport = {
   parcelId: string
