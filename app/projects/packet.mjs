@@ -90,7 +90,7 @@ export function renderPacket(project, {createdAt = new Date().toISOString(), sou
     ' · '+html(fact.date)+' · '+html(confidenceLevels[fact.confidence])+'</li>').join('')
   const options = compareOptions(project).map(option => '<article><h3>'+html(option.name)+'</h3><p>Estimated net gain '+
     html(ft(option.gain))+' · Added footprint '+html(ft(option.footprint))+'</p><p>'+html(option.yard)+
-    '</p><p>'+html(option.evidence)+'</p><p>'+html(option.question)+' <strong>'+html(option.reviewer)+'</strong></p></article>').join('')
+    '</p><p>'+html(option.evidence)+'</p><p>Cost and budget · '+html(option.costEvidence)+'</p><p>'+html(option.question)+' <strong>'+html(option.reviewer)+'</strong></p></article>').join('')
   const next = nextEvidence(project,report)
   const steps = tasksFor(choice,sources,createdAt).map(task => '<li><strong>'+html(task.agency)+'</strong> · Open'+
     '<dl><dt>Trigger</dt><dd>'+html(task.trigger)+'</dd><dt>Responsible role</dt><dd>'+html(task.owner)+
