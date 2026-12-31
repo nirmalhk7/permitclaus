@@ -17,6 +17,16 @@ function yardFootprintKey(yard) {
   return yard ? JSON.stringify([yard.additionLeft, yard.additionWidth, yard.additionDepth]) : null
 }
 
+export function needsAdditionRectangleReview(project) {
+  return project.options?.estimates?.additionRectangle !== yardFootprintKey(project.rearYard)
+}
+
+function additionRectangleForSave(project, confirmed) {
+  const previous = project.options?.estimates
+  if (previous?.additionFootprint != null && confirmed !== true) return previous.additionRectangle ?? null
+  return yardFootprintKey(project.rearYard)
+}
+
 export function footprintEvidence(project) {
   const yard = project.rearYard
   const estimates = project.options?.estimates
@@ -32,7 +42,7 @@ export function footprintEvidence(project) {
   if (!yard.planReference || !estimates.additionPlanReference) {
     return areas+' Plan reference missing. '+plans+' Record the same plan sheet and revision for both.'
   }
-  if (yard.planReference !== estimates.additionPlanReference || estimates.additionRectangle !== yardFootprintKey(yard)) {
+  if (yard.planReference !== estimates.additionPlanReference || needsAdditionRectangleReview(project)) {
     return areas+' Plan evidence needs review. '+plans+' Confirm the footprint against the current rectangle, plan sheet and revision.'
   }
   return areas+' Areas agree to 0.01 ft² on '+yard.planReference+'.'
@@ -54,7 +64,7 @@ export function saveOptions(project, input) {
   const net = assessConditions(project.conditions?.facts).garageNet
   if (net !== null && estimates.conversionNet > net) throw new Error('Conversion net gain exceeds the measured garage net area.')
   estimates.additionPlanReference = String(input.additionPlanReference ?? '').trim().slice(0, 200)
-  estimates.additionRectangle = yardFootprintKey(project.rearYard)
+  estimates.additionRectangle = additionRectangleForSave(project,input.confirmAddition)
   const revision = project.revision + 1
   const reason = String(input.reason ?? '').trim()
   if (input.selected && (!Object.hasOwn(optionNames,input.selected) || !reason)) throw new Error('Choose an option and record why.')

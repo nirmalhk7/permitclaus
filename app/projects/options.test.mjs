@@ -1,8 +1,28 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { compareOptions, currentChoice, saveOptions } from './options.mjs'
+import { compareOptions, currentChoice, footprintEvidence, saveOptions } from './options.mjs'
 
 const project = {id:'test',revision:2,goal:{area:200,priority:'parking'},conditions:{facts:{garageNet:{value:210,source:'site'}}}}
+
+test('preserves a stale addition binding until the modeled rectangle is explicitly reviewed', () => {
+  const rearYard = {additionLeft:40,additionWidth:180,additionDepth:120,planReference:'A1 rev A'}
+  const estimate = {additionFootprint:150,additionNet:123,additionPlanReference:'A1 rev A'}
+  const saved = saveOptions({...project,rearYard},estimate)
+  assert.match(footprintEvidence(saved),/Areas agree/)
+  const edited = {...saved,rearYard:{...rearYard,additionWidth:150,additionDepth:144}}
+  assert.match(footprintEvidence(edited),/Plan evidence needs review/)
+  for (const changes of [{},{conversionNet:80},{selected:'conversion',reason:'Preserve the yard'},{additionNet:124}]) {
+    const reloaded = JSON.parse(JSON.stringify(saveOptions(edited,{...estimate,...changes})))
+    assert.equal(reloaded.options.estimates.additionRectangle,saved.options.estimates.additionRectangle)
+    assert.match(footprintEvidence(reloaded),/Plan evidence needs review/)
+  }
+  const confirmed = saveOptions(edited,{...estimate,confirmAddition:true})
+  assert.match(footprintEvidence(confirmed),/Areas agree/)
+  assert.equal(compareOptions(confirmed)[1].gain,123)
+  const legacy = {...edited,options:{estimates:estimate}}
+  assert.match(footprintEvidence(saveOptions(legacy,estimate)),/Plan evidence needs review/)
+  assert.match(footprintEvidence(saveOptions(legacy,{...estimate,confirmAddition:true})),/Areas agree/)
+})
 
 test('compares net gain against the same target and keeps gross footprint separate', () => {
   const next = saveOptions(project,{conversionNet:'180',additionFootprint:'220'})
