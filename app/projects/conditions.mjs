@@ -63,7 +63,8 @@ export function assessConditions(facts = {}) {
   if (!siteMeasurement(facts.attachment)) questions.push('Confirm whether the garage is attached during the site visit.')
   if (!siteMeasurement(facts.headroom)) questions.push('Measure clear garage headroom during the site visit.')
   if (!siteMeasurement(facts.access)) questions.push('Verify garage access during the site visit.')
-  if (!current('garageNet')) questions.push('Measure the net area available for conversion.')
+  const garageNet = siteMeasurement(facts.garageNet)
+  if (garageNet === null) questions.push('Measure the net area available for conversion.')
   questions.push('Confirm lawful existing use with the city. Observations, historic geometry and permit history are context.')
-  return {houseArea,garageNet:current('garageNet') ?? null,manual,questions}
+  return {houseArea,garageNet,manual,questions}
 }

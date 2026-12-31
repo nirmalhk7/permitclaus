@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { confidenceLevels, factSources, saveConditions } from './conditions.mjs'
+import { compareOptions, footprintEvidence, saveOptions } from './options.mjs'
 import { renderPacket } from './packet.mjs'
 
 const date = '2026-12-21T12:00:00.000Z'
@@ -33,6 +35,27 @@ test('keeps missing cost sources unknown for both options and in the packet', ()
   assert.equal((html.match(/Cost and budget · Unknown · no cost source recorded\./g) ?? []).length,2)
 })
 
+for (const [source, sourceLabel] of Object.entries(factSources)) {
+  for (const [confidence, confidenceLabel] of Object.entries(confidenceLevels)) {
+    test('uses garage area evidence from '+source+' with '+confidence+' confidence', () => {
+      const garageNet = {value:180,source,confidence,date:'2026-12-20'}
+      const measured = source === 'site' && confidence === 'measured'
+      const previous = saveOptions(project,{conversionNet:190})
+      const reopened = JSON.parse(JSON.stringify(saveConditions(previous,{garageNet})))
+      const packet = renderPacket(reopened,{createdAt:date})
+      const measurePrompt = 'Measure the net area available for conversion.'
+      assert.deepEqual(reopened.conditions.facts.garageNet,garageNet)
+      assert.ok(packet.includes('Garage net usable area (ft²) · 180 · '+sourceLabel+' · '+garageNet.date+' · '+confidenceLabel))
+      assert.ok(packet.includes('Measured garage net area '+(measured ? '180 ft²' : 'Unknown')))
+      assert.equal(packet.includes(measurePrompt),!measured)
+      assert.equal(compareOptions(reopened)[0].gain,measured ? null : 190)
+      assert.ok(packet.includes('Estimated net gain '+(measured ? 'Unknown' : '190 ft²')))
+      if (measured) assert.throws(() => saveOptions(reopened,{conversionNet:190}),/exceeds the measured garage net area/)
+      else assert.equal(saveOptions(reopened,{conversionNet:190}).options.estimates.conversionNet,190)
+    })
+  }
+}
+
 test('stale references and missing sources remain open questions', () => {
   const html = renderPacket(project,{createdAt:'2028-01-01T00:00:00Z', sources:[]})
   assert.match(html,/Verify current agency guidance/)
@@ -56,8 +79,7 @@ test('unversioned public guidance remains visible without becoming a controlling
   assert.doesNotMatch(packet,/Unverified legacy rule/)
 })
 
-test('comparison and packet use the same area and plan evidence', async () => {
-  const { compareOptions, footprintEvidence, saveOptions } = await import('./options.mjs')
+test('comparison and packet use the same area and plan evidence', () => {
   const yard = {additionWidth:180, additionDepth:120, additionLeft:40, rule:{}, planReference:'A1 rev A'}
   const draft = {...project, rearYard:yard}
   const save = (footprint, gain, reference) => saveOptions(draft,{
