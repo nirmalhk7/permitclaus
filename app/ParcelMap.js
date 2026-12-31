@@ -56,10 +56,22 @@ export default function ParcelMap({place,mode,onModeChange,lot}) {
     const tiles = L.tileLayer(url,{attribution,maxNativeZoom,maxZoom:21})
     const failed = new Set()
     const sync = () => setError(failed.size > 0)
-    tiles.on('tileerror',event=>{ failed.add(event.tile); sync() })
-    tiles.on('tileload tileunload',event=>{ failed.delete(event.tile); sync() })
+    const markFailed = event => {
+      failed.add(event.tile)
+      sync()
+    }
+    const clearFailed = event => {
+      failed.delete(event.tile)
+      sync()
+    }
+    tiles.on('tileerror',markFailed)
+    tiles.on('tileload tileunload',clearFailed)
     tiles.addTo(map.current)
-    return () => { tiles.off(); tiles.remove() }
+    return () => {
+      tiles.off('tileerror',markFailed)
+      tiles.off('tileload tileunload',clearFailed)
+      tiles.remove()
+    }
   },[mode,place])
 
   return <>

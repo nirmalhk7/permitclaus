@@ -53,3 +53,7 @@ export function buildingSelection(blocks, landmarkSelected) {
   const count = selected.length+Number(landmarkSelected)
   return {heightBuilding:count === 1 ? selected[0] : undefined,multiple:count > 1}
 }
+
+export function usesDataSFHeight(block, section) {
+  return block.dataSF === true && section.heightFromModel !== false
+}
