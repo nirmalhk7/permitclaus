@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { buildingMesh, buildingSections, buildingSelection, cityBuildings, isPyramid, pyramidCenter, pyramidGeometry, parcelOutline, parcelSurface, ringBounds, sampleGrid } from './neighborhood.mjs'
+import { usesDataSFHeight } from './neighborhood-buildings.mjs'
 import { gridScale, loadNeighborhoodData } from './neighborhood-data.mjs'
 
 function facadeTexture() {
@@ -97,6 +98,7 @@ function draw(canvas, place, boundary, buildings, details) {
   }
   const selected = []
   const nearby = []
+  const modelContributions = new Set()
   const facade = facadeTexture()
   let towerSelected = false
   let hasPyramid = false
@@ -113,7 +115,7 @@ function draw(canvas, place, boundary, buildings, details) {
       }
       const rings = footprint.map(ring=>ring.slice(0,-1).map(point))
       const selected = Boolean(place.parcel_number && building.mblr === 'SF'+place.parcel_number)
-      legacy.push({rings,height:Number(building.hgt_median_m),selected})
+      legacy.push({rings,height:Number(building.hgt_median_m),selected,dataSF:true})
     }
   }
   const profiles = []
@@ -153,6 +155,7 @@ function draw(canvas, place, boundary, buildings, details) {
     const tint = new THREE.Color(block.selected ? 0xffffff :
       palette[block.material] ?? neutrals[Math.abs(Math.round(x*13+z*7))%neutrals.length])
     function addSection(section) {
+      modelContributions.add(usesDataSFHeight(block,section))
       const lowest = Math.min(base,...section.rings[0].map(([x,z])=>groundHeight(x,z)))
       const grounded = section.minHeight > 0 ? section : {...section,minHeight:lowest-base}
       const geometry = buildingMesh(grounded,base)
@@ -181,7 +184,7 @@ function draw(canvas, place, boundary, buildings, details) {
     } else addSection(block)
   }
   hasBuildingDetail ||= profiles.length>0
-  const stats = {count:blocks.length+Number(hasPyramid),selectedHeight,multiple,hasLidar:profiles.some(row=>row.lidar)}
+  const stats = {count:blocks.length+Number(hasPyramid),selectedHeight,multiple,hasDataSF:modelContributions.has(true),hasLidar:profiles.some(row=>row.lidar)}
   function addBlocks(parts,color,stroke) {
     if (!parts.length) return
     const geometry = mergeGeometries(parts)
@@ -290,7 +293,7 @@ export default function Neighborhood({place,boundary}) {
       {sources.stats.selectedHeight>0 && <>Selected height ≈ {Math.round(sources.stats.selectedHeight)} m · </>}
       {sources.stats.multiple && <>Multiple building footprints match this parcel · </>}
       Approximate heights · {sources.hasTerrain ? <a href="https://www.usgs.gov/3d-elevation-program/about-3dep-products-services">USGS terrain</a> : 'Flat ground'}
-      {' · '}<a href="https://data.sf.gov/d/ynuv-fyni">DataSF 2010 model</a>
+      {sources.stats.hasDataSF && <> · <a href="https://data.sf.gov/d/ynuv-fyni">DataSF 2010 model</a></>}
       {sources.hasPyramid && <> · <a href="https://ntrs.nasa.gov/api/citations/19730005703/downloads/19730005703.pdf#page=18">Transamerica Pyramid · 853 ft</a></>}
       {sources.stats.hasLidar && <> · <a href="https://doi.org/10.5281/zenodo.15443630">LiDAR · K. Kabasares</a></>}
       {' · '}Illustrative façades

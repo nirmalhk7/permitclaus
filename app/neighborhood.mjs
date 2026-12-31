@@ -47,6 +47,7 @@ function section(feature, fallbackHeight) {
     rings:[feature.ring],
     height,
     source:'osm',
+    heightFromModel:feature.height == null,
     minHeight:feature.minHeight ?? 0,
     roof:roof && roof.height < height-(feature.minHeight ?? 0) && rectangle(feature.ring) ? roof : null
   }
