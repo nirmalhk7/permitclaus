@@ -37,13 +37,29 @@ function validRecord(row,parcel,day) {
   return events.every(value=>!value || validStamp(value,sourceDay))
 }
 
+// A status update is not a milestone. Compare only known events, including
+// filing directly against completion when the issuance date is absent.
+function reversedEvents(row) {
+  const days = [row.filed_date,row.issued_date,row.completed_date]
+    .filter(Boolean).map(value=>value.slice(0,10))
+  return days.some((day,index)=>index > 0 && day < days[index-1])
+}
+
+function quarantine(rows) {
+  const reason = rows.some(reversedEvents)
+    ? 'Filing, issuance or completion dates are out of order. Confirm the event dates with DBI.'
+    : statuses.ambiguous
+  return {status:'ambiguous',rows:[],links:[],reason}
+}
+
 function reconcile(rows,parcel,day) {
   if (!Array.isArray(rows)) return {status:'unavailable',rows:[]}
   const unique = new Map()
   for (const row of rows.map(permittedFields)) {
     const previous = unique.get(row.record_id)
     const conflict = previous && JSON.stringify(previous) !== JSON.stringify(row)
-    if (conflict || !validRecord(row,parcel,day)) return {status:'ambiguous',rows:[]}
+    if (conflict || !validRecord(row,parcel,day)) return quarantine([])
+    if (reversedEvents(row)) return quarantine([row])
     unique.set(row.record_id,row)
   }
   let status = rows.length ? 'matched' : 'empty'
@@ -54,8 +70,8 @@ function reconcile(rows,parcel,day) {
 export function currentFilings(project) {
   const saved = project.filings
   if (saved?.revision !== project.revision || saved?.parcel !== project.parcel.blockLot) return null
-  if (saved.rows.some(row=>!validRecord(row,project.parcel,saved.day))) {
-    return {...saved,status:'ambiguous',rows:[],links:[]}
+  if (saved.rows.some(row=>!validRecord(row,project.parcel,saved.day) || reversedEvents(row))) {
+    return {...saved,...quarantine(saved.rows)}
   }
   return saved
 }
@@ -103,7 +119,7 @@ export function filingLabel(row) {
 }
 
 export function filingSummary(saved) {
-  const output = ['DBI Building Permits · Checked '+saved.day+' · '+statuses[saved.status],caution]
+  const output = ['DBI Building Permits · Checked '+saved.day+' · '+(saved.reason ?? statuses[saved.status]),caution]
   const permits = saved.rows.map(row=>row.permit_number)
   if (new Set(permits).size !== permits.length) output.push('Multiple rows share a permit number. Confirm the applicable record and unit with DBI.')
   const uses = saved.rows.map(row=>row.existing_use).filter(Boolean)

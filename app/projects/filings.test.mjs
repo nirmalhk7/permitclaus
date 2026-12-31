@@ -86,3 +86,22 @@ test('withholds contradictory or malformed reported event dates while retaining 
   }
   assert.equal(fetchRows([{...row,issued_date:'2026-09-10T00:00:00.000'}]).filings.status,'matched')
 })
+
+test('orders every available pair of filing, issuance and completion days independently of status',()=>{
+  const values = ['', '2026-03-01', '2026-04-02', '2026-04-02T14:30:00.000']
+  for (const filed_date of values) for (const issued_date of values) for (const completed_date of values) {
+    const dates = {filed_date,issued_date,completed_date}
+    const [filed,issued,completed] = Object.values(dates).map(value=>Date.parse(value.slice(0,10)))
+    const reversed = issued < filed || completed < filed || completed < issued
+    const result = fetchRows([{...row,...dates,status_date:'2026-02-01'}])
+    assert.equal(result.filings.status,reversed ? 'ambiguous' : 'matched',JSON.stringify(dates))
+  }
+})
+
+test('rechecks a previously attached filing when reopening a saved brief',()=>{
+  const legacy = attachFiling(fetchRows([row]),'R12','work',1)
+  Object.assign(legacy.filings.rows[0],{filed_date:'2026-04-02',completed_date:'2026-04-01'})
+  assert.match(doc(legacy),/Confirm the event dates with DBI/)
+  assert.doesNotMatch(doc(legacy),/F100/)
+  assert.throws(()=>attachFiling(legacy,'R12','use',2))
+})

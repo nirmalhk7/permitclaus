@@ -1057,3 +1057,24 @@ test('downloaded packet needs recheck after guidance and evidence age, preservin
   await expect(history).toContainText('Downloaded packet')
   await expect(history).toContainText('Packet downloaded 2027-08-01')
 })
+
+test('permit inbox withholds out-of-order events until DBI can confirm the dates',async ({page})=>{
+  let row = {...filing,filed_date:'2026-04-02T00:00:00.000',issued_date:'2026-03-01'}
+  await page.route('**/api/filings?**',route=>route.fulfill({json:[row]}))
+  const inbox = await openInbox(page)
+  await inbox.getByText('Find permit records').click()
+  await expect(inbox).toContainText('Filing, issuance or completion dates are out of order')
+  await expect(inbox.getByRole('combobox')).toHaveCount(0)
+  await inbox.getByText('Prepare a question for DBI Records').click()
+  await expect(inbox.getByLabel('Records question')).toHaveValue(/Confirm the event dates with DBI/)
+  const [file] = await Promise.all([page.waitForEvent('download'),page.getByText('Download review packet').click()])
+  const html = await require('node:fs/promises').readFile(await file.path(),'utf8')
+  expect(html).toContain('Confirm the event dates with DBI')
+  expect(html).not.toContain('F100')
+  row = {...row,issued_date:'2026-04-02'}
+  await inbox.getByText('Refresh permit records').click()
+  await inbox.getByLabel('Relevance of record R12').selectOption('work')
+  await inbox.getByText('Attach record R12').click()
+  await expect(inbox).toContainText('Reported completion unknown')
+  await expect(inbox).toContainText('Attached')
+})
