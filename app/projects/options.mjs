@@ -10,7 +10,11 @@ export const optionFields = {
 }
 
 export function currentChoice(project) {
-  return project.options?.choice?.revision === project.revision ? project.options.choice : null
+  const choice = project.options?.choice
+  if (!choice || choice.revision !== project.revision) return null
+  const limit = garageAreaLimit(project.conditions?.facts)
+  if (choice.option === 'conversion' && conversionAreaError(project.options.estimates?.conversionNet, limit)) return null
+  return choice
 }
 
 function yardFootprintKey(yard) {
@@ -61,8 +65,8 @@ export function saveOptions(project, input) {
   if (estimates.additionFootprint !== null && estimates.additionNet > estimates.additionFootprint) {
     throw new Error('One-story net gain must fit within the proposed footprint.')
   }
-  const net = assessConditions(project.conditions?.facts).garageNet
-  if (net !== null && estimates.conversionNet > net) throw new Error('Conversion net gain exceeds the measured garage net area.')
+  const conversionError = conversionAreaError(estimates.conversionNet, garageAreaLimit(project.conditions?.facts))
+  if (conversionError) throw new Error(conversionError)
   estimates.additionPlanReference = String(input.additionPlanReference ?? '').trim().slice(0, 200)
   estimates.additionRectangle = additionRectangleForSave(project,input.confirmAddition)
   const revision = project.revision + 1
@@ -74,6 +78,25 @@ export function saveOptions(project, input) {
 
 const areaFormatter = new Intl.NumberFormat('en-US', {maximumSignificantDigits: 16})
 const area = value => areaFormatter.format(value) + ' ft²'
+
+function garageAreaLimit(facts) {
+  const net = siteMeasurement(facts?.garageNet)
+  if (net !== null) return {value:net,kind:'net'}
+  return {value:siteMeasurement(facts?.garageGross),kind:'gross'}
+}
+
+function conversionAreaError(estimate, limit) {
+  return limit.value !== null && estimate > limit.value
+    ? 'Conversion net gain exceeds the measured garage '+limit.kind+' area of '+area(limit.value)+'.'
+    : null
+}
+
+function garageAreaEvidence(limit) {
+  if (limit.kind === 'net') return 'Recorded garage net usable area '+area(limit.value)+'.'
+  const unknown = 'Measured garage net area unavailable.'
+  if (limit.value === null) return unknown
+  return unknown+' Measured garage gross area '+area(limit.value)+' is an upper bound.'
+}
 
 export function decisionChecks(project, evidence, options = compareOptions(project)) {
   if (!options.length) return []
@@ -106,8 +129,9 @@ export function compareOptions(project) {
   const conditions = assessConditions(facts)
   if (conditions.manual) return []
   const estimates = project.options?.estimates ?? {}
-  const conversion = estimates.conversionNet ?? null
-  const fitsGarage = conditions.garageNet === null || conversion <= conditions.garageNet
+  const limit = garageAreaLimit(facts)
+  const conversionError = conversionAreaError(estimates.conversionNet, limit)
+  const conversion = conversionError ? null : estimates.conversionNet ?? null
   const target = project.goal.area
   const observed = key => ['historic','filing'].includes(facts[key]?.source) ? null : facts[key]?.value
   const disruption = observed('occupancy')
@@ -115,14 +139,16 @@ export function compareOptions(project) {
   return [
     {
       id:'conversion', name:optionNames.conversion,
-      gain:fitsGarage ? conversion : null, delta:fitsGarage ? delta(conversion) : null, footprint:0,
+      gain:conversion, delta:delta(conversion), footprint:0,
       parking:observed('parking') || 'Garage parking and storage loss unknown.',
       yard:'Uses space within the existing footprint.',
       disruption:disruption || 'Confirm access and disruption during interior work.',
       priority:project.goal.priority === 'parking' ? 'parking' : project.goal.priority === 'disruption' ? 'disruption' : null,
-      evidence:conditions.garageNet === null ? 'Measured garage net area unavailable.' : 'Recorded garage net usable area ' + conditions.garageNet + ' ft².',
+      evidence:garageAreaEvidence(limit),
       costEvidence:'Unknown · no cost source recorded.',
-      question:fitsGarage ? 'Can measured headroom, access and existing use support conversion?' : 'Revise the conversion estimate against the updated measured garage area.',
+      question:conversionError
+        ? conversionError+' Revise the conversion estimate against the updated measured garage area.'
+        : 'Can measured headroom, access and existing use support conversion?',
       reviewer:'Architect',
     },
     {
