@@ -1,5 +1,6 @@
 import L from 'leaflet'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { parcelBoundary } from './parcel-boundary.mjs'
 
 import dynamic from 'next/dynamic'
 
@@ -13,7 +14,8 @@ const layers = {
 export default function ParcelMap({place,mode,onModeChange,lot}) {
   const target = useRef(null)
   const map = useRef(null)
-  const boundary = ['Polygon','MultiPolygon'].includes(lot?.shape?.type) ? lot.shape : null
+  const shape = lot?.shape
+  const boundary = useMemo(()=>parcelBoundary(shape),[shape])
   const [label,setLabel] = useState('Looking up lot…')
   const [error,setError] = useState(false)
 

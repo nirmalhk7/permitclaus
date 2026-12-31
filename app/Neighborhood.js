@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { buildingMesh, buildingSections, cityBuildings, isPyramid, pyramidCenter, pyramidGeometry, parcelOutline, parcelSurface, ringBounds, sampleGrid } from './neighborhood.mjs'
+import { buildingMesh, buildingSections, buildingSelection, cityBuildings, isPyramid, pyramidCenter, pyramidGeometry, parcelOutline, parcelSurface, ringBounds, sampleGrid } from './neighborhood.mjs'
 import { gridScale, loadNeighborhoodData } from './neighborhood-data.mjs'
 
 function facadeTexture() {
@@ -142,6 +142,7 @@ function draw(canvas, place, boundary, buildings, details) {
     }
   }
   const blocks = cityBuildings(legacy,profiles,polygons)
+  const {heightBuilding,multiple} = buildingSelection(blocks,towerSelected)
   let selectedHeight = 0
   const palette = {glass:0x9ac3db,brick:0xce9784,stone:0xe2d8c4,wood:0xd3bda2,concrete:0xc7cbd1}
   const neutrals = [0xece8e2,0xd5dfea,0xf4f4f2,0xddd9d3,0xcdd6de]
@@ -159,7 +160,7 @@ function draw(canvas, place, boundary, buildings, details) {
       for(let i=0;i<colors.count;i++) colors.setXYZ(i,tint.r,tint.g,tint.b)
       geometry.setAttribute('color',colors)
       parts.push(geometry)
-      if (block.selected && section.height>selectedHeight && !towerSelected) {
+      if (block === heightBuilding && section.height>selectedHeight) {
         selectedHeight = section.height
         if (selectedHeight>100) {
           focus.set((x+a)/2,base+selectedHeight*.43,(z+b)/2)
@@ -180,7 +181,7 @@ function draw(canvas, place, boundary, buildings, details) {
     } else addSection(block)
   }
   hasBuildingDetail ||= profiles.length>0
-  const stats = {count:blocks.length+Number(hasPyramid),selectedHeight,hasLidar:profiles.some(row=>row.lidar)}
+  const stats = {count:blocks.length+Number(hasPyramid),selectedHeight,multiple,hasLidar:profiles.some(row=>row.lidar)}
   function addBlocks(parts,color,stroke) {
     if (!parts.length) return
     const geometry = mergeGeometries(parts)
@@ -287,6 +288,7 @@ export default function Neighborhood({place,boundary}) {
     {!message && sources?.place === place && <div className="legend">
       <strong>{sources.stats.count} buildings</strong> · Drag to orbit · Scroll or pinch to zoom<br/>
       {sources.stats.selectedHeight>0 && <>Selected height ≈ {Math.round(sources.stats.selectedHeight)} m · </>}
+      {sources.stats.multiple && <>Multiple building footprints match this parcel · </>}
       Approximate heights · {sources.hasTerrain ? <a href="https://www.usgs.gov/3d-elevation-program/about-3dep-products-services">USGS terrain</a> : 'Flat ground'}
       {' · '}<a href="https://data.sf.gov/d/ynuv-fyni">DataSF 2010 model</a>
       {sources.hasPyramid && <> · <a href="https://ntrs.nasa.gov/api/citations/19730005703/downloads/19730005703.pdf#page=18">Transamerica Pyramid · 853 ft</a></>}
