@@ -201,3 +201,8 @@ footer {font-size:14px;color:var(--muted);margin:12px 0}
   .project-card form > .project-fields {grid-template-columns:repeat(2,minmax(0,1fr))}
   .project-card form > .project-fields label:has(textarea) {grid-column:1/-1}
 }
+
+.path-warning {padding:12px;background:#fff4db;border-left:3px solid #a85d17}
+.path-warning ul {margin:6px 0 0}
+.path-step {padding:12px;border:1px solid #d6dfda;border-radius:10px;line-height:1.5}
+.path-step a {display:inline-block;margin:6px 0 0 26px;font-size:14px}

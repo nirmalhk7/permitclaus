@@ -1,3 +1,4 @@
+import { pathway, routes, processGuide } from './pathway.mjs'
 import { existingUses, intendedUses, priorities } from './brief.mjs'
 import { parcelEvidenceNotice, parcelScopeNotice, pilotExclusionNotice, retainedPilotExclusion, savedProjectScope } from './parcel-scope.mjs'
 import { mappedCitationLabel, mappedZoningCitations } from '../evidence/mapped-citations.mjs'
@@ -23,7 +24,7 @@ const ft = value => value === null ? 'Unknown' : Number(value).toLocaleString('e
 function link(url, title) {
   try {
     if (new URL(url).protocol === 'https:') return '<a href="'+html(url)+'">'+html(title)+'</a>'
-  } catch {}
+  } catch { /* Keep an invalid source label as plain text. */ }
   return html(title)
 }
 
@@ -56,7 +57,7 @@ function yardDiagram(project, report, day) {
   const plan = assessRearYard(yard,yard.original)
   let verdict
   if (plan.status === 'ready') {
-    try { verdict = compareVerification(plan,independentlyCheckDepth(plan.request)) } catch {}
+    try { verdict = compareVerification(plan,independentlyCheckDepth(plan.request)) } catch { /* Withhold the diagram when verification fails. */ }
   }
   if (!verdict) return '<h2>Rear-yard constraint</h2><p>Professional review required. Confirm the survey, current rule and independent depth check before using a diagram.</p>'
   const rect = (box,style) => box ? '<rect x="'+box.minX+'" y="'+box.minY+'" width="'+(box.maxX-box.minX)+
@@ -83,6 +84,18 @@ function dispositionSources(report) {
 function observationConfidence(fact, day) {
   const confidence = confidenceLevels[fact.confidence]
   return usableObservationDate(fact.date,day) ? confidence : 'Date pending verification · Recorded confidence '+confidence
+}
+
+function preparation(plan) {
+  if (!plan) return ''
+  const route = routes[plan.route]+(plan.contact ? ' · Owner reports Planning response on '+plan.contact : '')
+  const rows = plan.items.map(item=>'<li><strong>'+(item.gathered ? 'Gathered' : 'To gather')+
+    '</strong> · '+html(item.owner)+' · '+html(item.action)+' '+link(item.url,item.label)+'</li>')
+  return '<h2>Prepare for permit review</h2><p>'+html(plan.context)+'</p><p>'+html(route)+'</p>'+
+    '<p>'+html(plan.summary)+' · Owner checklist only. City requirements and approval remain unconfirmed.</p>'+
+    '<h3>Questions for the Planning Counter</h3><p>'+html(plan.inquiry).replaceAll('\n','<br>')+'</p>'+
+    link(processGuide,'Planning approval process')+
+    '<ol>'+rows.join('')+'</ol><p>Sources checked '+html(plan.checked)+'</p>'
 }
 
 function assessmentContents(project, {createdAt,sources,report,assessment,day}) {
@@ -118,7 +131,7 @@ function assessmentContents(project, {createdAt,sources,report,assessment,day}) 
     (facts ? '<ul>'+facts+'</ul>' : '<p>Measurements pending.</p>')+
     '<h2>Candidate options</h2>'+options+'<p>'+html(footprintEvidence(project))+'</p>'+
     '<p><strong>Preferred path</strong> '+html(choice ? optionNames[choice.option] : 'Undecided')+'</p>'+
-    yardDiagram(project,report,day)+'<h2>Next evidence decision</h2><p>'+html(next.fact)+'</p><p>Responsible: '+html(next.role)+' · Source: '+html(next.source)+' · Dependency: '+html(next.dependency)+'</p><p>Review route, fees and timing remain unknown until the agencies confirm the scope.</p><h2>Checklist and document gaps</h2><p>Professional preparation and potential city review steps. Ask the agencies to confirm requirements for this case.</p>'+
+    preparation(pathway(project,report,day))+yardDiagram(project,report,day)+'<h2>Next evidence decision</h2><p>'+html(next.fact)+'</p><p>Responsible: '+html(next.role)+' · Source: '+html(next.source)+' · Dependency: '+html(next.dependency)+'</p><p>Review route, fees and timing remain unknown until the agencies confirm the scope.</p><h2>Checklist and document gaps</h2><p>Professional preparation and potential city review steps. Ask the agencies to confirm requirements for this case.</p>'+
     '<ol>'+steps+'</ol><h2>Open questions</h2><ul>'+
     assessment.questions.map(question => '<li>Architect · '+html(question)+'</li>').join('')+
     questions.map(question => '<li>Permit coordinator · '+html(question)+'</li>').join('')+

@@ -1,3 +1,4 @@
+import { routes } from './projects/pathway.mjs'
 import { useState } from 'react'
 import { completedCheck } from './projects/conditions.mjs'
 import { revisionStatus } from './projects/history.mjs'
@@ -26,6 +27,8 @@ export default function ProjectHistory({project,onReview,day,reviewAllowed}) {
       const status = revisionStatus(project,entry.revision)
       return <details key={entry.revision}>
         <summary>Revision {entry.revision}{entry.at && ' · '+entry.at.slice(0,10)}{status.packet && ' · '+status.packet+' packet'}</summary>
+        {project.checklists?.filter(row=>row.revision === entry.revision).map(row=>
+          <p key={row.version}>Owner checklist {row.version} · {routes[row.route]} · {row.contact || 'No response date'} · {row.items.length} gathered</p>)}
         {entry.snapshot?.choiceReason && <p>Reason for this choice · {entry.snapshot.choiceReason}</p>}
         {status.review && <p>{status.review.role} · {status.review.date} · Next action {status.review.next}</p>}
         {status.exportedAt && <p>Packet downloaded {status.exportedAt.slice(0,10)}.</p>}
